@@ -32,23 +32,28 @@ function train(patch: Partial<LabConfig>, epochs: number): LabSession {
   return s;
 }
 
+const ids = (s: LabSession) => diagnose(s, 0.03)?.causes.map((c) => c.id);
+
 describe("diagnose", () => {
   it("stays quiet on a healthy run, even on its early plateau", () => {
     expect(diagnose(train({}, 40), 0.03)).toBeNull();
     expect(diagnose(train({}, 120), 0.03)).toBeNull();
   });
 
-  it("blames a learning rate that flattened the neurons", () => {
-    const d = diagnose(train({ hyper: { ...BASE.hyper, lr: 1 } }, 40), 0.03);
-    expect(d).not.toBeNull();
-    expect(d!.guessing).toBe(true);
-    expect(d!.flatLayers.length).toBeGreaterThan(0);
-    expect(d!.lrTooHigh).toBe(true);
-    expect(d!.missing).toEqual([]);
+  it("names each setting that keeps the network flat whatever its starting weights", () => {
+    expect(ids(train({ hyper: { ...BASE.hyper, lr: 1 } }, 40))).toEqual(["lr"]);
+    expect(ids(train({ init: "zeros" }, 40))).toEqual(["init"]);
+    expect(ids(train({ l2: 0.05 }, 40))).toEqual(["l2"]);
+    expect(ids(train({ l1: 0.02 }, 40))).toEqual(["l1"]);
+    expect(ids(train({ batchSize: 1 }, 40))).toEqual(["batch"]);
+    expect(ids(train({ features: ["y", "sinx"], hyper: { ...BASE.hyper, lr: 1 } }, 40))).toEqual(["lr", "inputs"]);
   });
 
-  it("names a switched-off position input", () => {
-    const d = diagnose(train({ features: ["y", "sinx"], hyper: { ...BASE.hyper, lr: 1 } }, 40), 0.03);
-    expect(d?.missing).toEqual(["x"]);
+  it("gets every one of them learning again with its fix", () => {
+    for (const patch of [{ hyper: { ...BASE.hyper, lr: 1 } }, { init: "zeros" }, { l2: 0.05 }, { l1: 0.02 }, { batchSize: 1 }]) {
+      const stuck = diagnose(train(patch, 40), 0.03);
+      expect(stuck).not.toBeNull();
+      expect(diagnose(train({ ...patch, ...stuck!.patch }, 120), 0.03)).toBeNull();
+    }
   });
 });
