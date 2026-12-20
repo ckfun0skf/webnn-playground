@@ -128,6 +128,7 @@ export function Panel({
   className = "",
   bodyClass = "panel-body",
   style,
+  tour,
 }: {
   title?: ReactNode;
   icon?: ReactNode;
@@ -136,9 +137,11 @@ export function Panel({
   className?: string;
   bodyClass?: string;
   style?: React.CSSProperties;
+  /** Anchor for guided lessons (`data-tour`). */
+  tour?: string;
 }) {
   return (
-    <section className={`panel ${className}`} style={style}>
+    <section className={`panel ${className}`} style={style} data-tour={tour}>
       {title !== undefined && (
         <header className="panel-head">
           <div className="panel-title">
@@ -162,7 +165,7 @@ export function formatNumber(v: number): string {
   if (v === 0) return "0";
   const a = Math.abs(v);
   if (a >= 1000) return v.toFixed(0);
-  if (a >= 100) return v.toFixed(1);
+  if (a >= 100) return v.toFixed(1).replace(/\.0$/, "");
   if (a >= 1) return v.toFixed(2).replace(/\.?0+$/, "");
   if (a >= 0.001) return v.toPrecision(3).replace(/\.?0+$/, "");
   return v.toExponential(1);

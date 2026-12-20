@@ -1194,3 +1194,102 @@ canvas {
     display: none;
   }
 }
+
+/* Layer editor rows (Neural Lab on phones, Model Builder) */
+.arch-list {
+  display: grid;
+  gap: 8px;
+}
+
+.arch-row {
+  display: grid;
+  grid-template-columns: minmax(28px, auto) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.arch-name {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.arch-units {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.arch-units .mono {
+  min-width: 16px;
+  text-align: center;
+}
+
+
+.nav-tab {
+  white-space: nowrap;
+}
+
+.nav-short {
+  display: none;
+}
+
+@media (max-width: 1400px) {
+  .nav-long {
+    display: none;
+  }
+
+  .nav-short {
+    display: inline;
+  }
+}
+
+/* Library save feedback, shared by every tool. */
+.btn.primary-soft {
+  border-color: rgba(139, 123, 255, 0.35);
+  background: rgba(139, 123, 255, 0.12);
+  color: var(--text);
+}
+
+.btn.primary-soft:hover:not(:disabled) {
+  background: rgba(139, 123, 255, 0.22);
+}
+
+.btn.danger {
+  border-color: rgba(251, 113, 133, 0.5);
+  background: rgba(251, 113, 133, 0.14);
+  color: #fecdd3;
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 560;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.save-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--good);
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.save-done .link-btn {
+  margin-left: 4px;
+}
+
+.save-error {
+  color: var(--bad);
+  font-size: 12px;
+}

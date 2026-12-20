@@ -1,0 +1,338 @@
+.library {
+  height: 100%;
+  overflow: auto;
+  padding: 28px clamp(16px, 4vw, 48px) 60px;
+}
+
+.library-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  max-width: 1280px;
+  margin: 0 auto 16px;
+}
+
+.library-head h1 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.library-head p {
+  margin: 0;
+}
+
+.conn-map {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 6px;
+  max-width: 1280px;
+  margin: 0 auto 22px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, rgba(139, 123, 255, 0.06), rgba(34, 211, 238, 0.04));
+  font-size: 12.5px;
+}
+
+.conn-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.conn-node.code svg { color: #fbbf24; }
+.conn-node.dataset svg { color: #22d3ee; }
+.conn-node.network svg { color: #8b7bff; }
+.conn-node.text svg { color: #f472b6; }
+
+.conn-edge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.conn-edge::after {
+  content: "→";
+  margin-left: 2px;
+  color: var(--text-2);
+}
+
+.conn-break {
+  width: 1px;
+  height: 20px;
+  margin: 0 10px;
+  background: var(--line-2);
+}
+
+.library-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 1280px;
+  margin: 0 auto 14px;
+}
+
+.library-filter button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.library-filter button .mono {
+  color: var(--text-3);
+}
+
+.library-filter button.on {
+  border-color: rgba(139, 123, 255, 0.55);
+  background: rgba(139, 123, 255, 0.13);
+  color: var(--text);
+}
+
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.asset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: border-color 0.2s, box-shadow 0.4s;
+}
+
+.asset.highlight {
+  border-color: rgba(139, 123, 255, 0.7);
+  box-shadow: 0 0 0 3px rgba(139, 123, 255, 0.2), 0 0 30px -8px rgba(139, 123, 255, 0.6);
+}
+
+.asset-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+
+.asset-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(139, 123, 255, 0.14);
+  color: #a99dff;
+}
+
+.asset-icon.dataset { background: rgba(34, 211, 238, 0.12); color: #67e8f9; }
+.asset-icon.text { background: rgba(244, 114, 182, 0.12); color: #f9a8d4; }
+.asset-icon.code { background: rgba(251, 191, 36, 0.12); color: #fcd34d; }
+.asset-icon.network.evolution { background: rgba(52, 211, 153, 0.13); color: #6ee7b7; }
+.asset-icon.network.language { background: rgba(244, 114, 182, 0.13); color: #f9a8d4; }
+
+.asset-title {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.asset-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14.5px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.asset-name svg {
+  flex: none;
+  opacity: 0;
+  color: var(--text-3);
+  transition: opacity 0.15s;
+}
+
+.asset-name:hover svg,
+.asset-name:focus-visible svg {
+  opacity: 1;
+}
+
+.asset-title .text-input {
+  height: 28px;
+}
+
+.asset-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.origin-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.origin-badge.supervised { background: rgba(139, 123, 255, 0.15); color: #c4bbff; }
+.origin-badge.evolution { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; }
+.origin-badge.language { background: rgba(244, 114, 182, 0.14); color: #f9a8d4; }
+
+.asset-metric {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--good);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.asset-summary {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.asset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.asset-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.library-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 520px;
+  margin: 60px auto;
+  text-align: center;
+}
+
+.library-empty b {
+  font-size: 17px;
+}
+
+.library-empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Library picks inside the builder's sources. */
+.library-picks {
+  margin-top: 18px;
+}
+
+.library-picks h3 {
+  margin: 0 0 8px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.library-pick-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.library-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  text-align: left;
+}
+
+.library-pick:hover {
+  border-color: var(--line-2);
+  background: rgba(139, 123, 255, 0.06);
+}
+
+.library-pick svg {
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.library-pick span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.library-pick b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.library-pick small {
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+
+@media (max-width: 700px) {
+  .library {
+    padding: 18px 14px 90px;
+  }
+
+  .library-head h1 {
+    font-size: 23px;
+  }
+
+  .conn-break {
+    flex-basis: 100%;
+    height: 0;
+    margin: 0;
+  }
+
+  .asset-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,6 +1,6 @@
 # Architecture
 
-WebNN Playground is a static, client-only React application. Nothing runs on a server: training, inference and user-authored simulations execute in the browser's main thread or in Web Workers, and state lives in memory, `localStorage` and the URL.
+WebNN Playground is a static, client-only React application. Nothing runs on a server: training, inference and user-authored simulations execute in the browser's main thread or in Web Workers, and state lives in memory, `localStorage`, IndexedDB (the library) and the URL.
 
 The design goal is **easy extension**. A neural network is one component among many: the same tensor library powers a 2-D MLP, an optimizer race and a GPT, and every capability is a registered plugin rather than a branch in a switch statement.
 
@@ -9,9 +9,12 @@ The design goal is **easy extension**. A neural network is one component among m
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │ app/          shell · router · command bus · home gallery   │
+│ learn/        lesson tracks · coach overlay                 │
 ├──────────────────────────────────────────────────────────────┤
-│ experiments/  neural-lab · optimizer-arena · transformer-lab │
-│               · evolution            (lazy-loaded plugins)   │
+│ experiments/  model-builder · neural-lab · optimizer-arena · │
+│               transformer-lab · evolution  (lazy plugins)    │
+├──────────────────────────────────────────────────────────────┤
+│ library/      assets (IndexedDB) · asset actions · converters│
 ├───────────────────────────┬──────────────────────────────────┤
 │ ui/  design system        │ data/  datasets · features ·     │
 │ controls · charts · canvas│        corpora · tokenizers      │
@@ -19,7 +22,8 @@ The design goal is **easy extension**. A neural network is one component among m
 │ core/  registry · tensor (autograd) · nn · optim · loss      │
 │        model + engine (MLP genome, JS/WebNN inference, ONNX) │
 ├──────────────────────────────────────────────────────────────┤
-│ playground/ sandboxed environment runtime · training/ GA    │
+│ playground/ sandboxed environment runtime                   │
+│ training/   neuroevolution (GA) · gpt (trainer worker)      │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -27,7 +31,7 @@ Rules:
 
 - `core/` and `data/` never import React, the DOM or anything from `ui/`, `app/` or `experiments/`. They run unchanged in Web Workers and in tests.
 - `ui/` is presentation only: controls, charts and canvas helpers with no knowledge of experiments.
-- An experiment may import anything below it, but never another experiment.
+- An experiment may import anything below it, but never another experiment. Tools meet in the library (section 6): one saves an asset, another registers an action for it. Shared engines live in `training/` (the GPT trainer worker serves both the Transformer Lab and the Model Builder).
 
 ## 2. Registries
 
@@ -42,7 +46,11 @@ Rules:
 | `schedules` | `core/optim/index.ts` | Transformer Lab |
 | `losses` | `core/loss/index.ts` | Neural Lab (filtered by task) |
 | `datasets2d`, `features` | `data/datasets2d.ts` | Neural Lab dataset tiles and input nodes |
-| `corpora`, `tokenizers` | `data/text.ts` | Transformer Lab |
+| `corpora`, `tokenizers` | `data/text.ts` | Transformer Lab, Model Builder (language) |
+| `generatorTemplates` | `data/generators.ts` | Model Builder "Write code" dialog |
+| `builderMethods` | `experiments/model-builder/methods.ts` | Model Builder: one wizard per way of learning |
+| `assetActions` | `library/actions.ts` | Library cards: what each tool can do with an asset |
+| `tracks`, `lessons` | `learn/lessons.ts` (entries in `learn/catalog.ts`) | home learning path, coach, command palette |
 | `surfaces` | `experiments/optimizer-arena/functions.ts` | Optimizer Arena |
 | `experiments` | `app/experiments.ts` | navigation, home gallery, command palette |
 
@@ -95,12 +103,41 @@ Each experiment follows the same conventions:
 
 | Folder | Core pieces |
 | --- | --- |
+| `model-builder/` | `methods.ts` (method plug-ins and the `Flow` contract: steps, current step, which are open, what blocks Next), `supervised.tsx` + `steps/` (table → network → train → use), `gpt/` (text → tokenizer → model sized from a device benchmark → train → run, `Inspector.tsx`), `trainer.ts` (`TabularTrainer`: main-thread training in per-frame time slices), `DataGrid.tsx` (virtualized editable table with spreadsheet paste), `ImportDialog.tsx` (CSV column roles), `GeneratorDialog.tsx` (examples from code), `library.ts` + `connections.ts` (its side of the library) |
 | `neural-lab/` | `engine.ts` (`LabSession`: model from the layer registry, ablation masks, regularization, gradient and update-ratio statistics, decision-grid traces), `runtime.ts` (frame loop), `store.ts` (config, URL sharing, run archive), views for the network, output, inspector and side panel |
 | `optimizer-arena/` | `functions.ts` (surfaces written once over an `Alg<V>` interface, evaluated with plain numbers for rendering and with tensors for gradients), `race.ts` (racers wrapping real registered optimizers), `Surface3D.tsx` (three.js via react-three-fiber), `Contour.tsx` (d3-contour) |
-| `transformer-lab/` | `trainer.worker.ts` (GPT + AdamW, gradient clipping, schedules, validation, sampling, attention and embedding probes), `store.ts` (worker client), `TransformerLab.tsx` |
-| `evolution/` | `Evolution.tsx` (population grid, fitness chart, champion replay and export), `EnvironmentView.tsx` (renders `ctx.render` views), `CodeEditor.tsx` (lazy CodeMirror) |
+| `transformer-lab/` | `store.ts` (client of `training/gpt/trainer.worker.ts`: GPT + AdamW, gradient clipping, schedules, validation, sampling, attention and embedding probes, per-token traces, weight export/import, device benchmark), `TransformerLab.tsx` |
+| `evolution/` | `Evolution.tsx` (population grid, fitness chart, champion replay and export), `store.ts`, `EnvironmentView.tsx` (renders `ctx.render` views), `library.tsx` + `connections.ts` (save champions and environments, start from a saved network) |
 
-## 6. Playground runtime and neuroevolution
+## 6. Library: how tools connect
+
+The library (`src/library/`) is the hub. Tools never call each other; they exchange **assets**:
+
+| Kind | Body | Made by |
+| --- | --- | --- |
+| `network` | `mlp`: portable dense network (`core/model`) plus its ports, and, when trained on a table, the encoder and the table; or `gpt`: config, training text, weights, vocabulary | Model Builder (designs, supervised, language), Neuroevolution (champions), ONNX import |
+| `dataset` | a `DataTable` (columns with input/output roles, rows) | Model Builder, CSV import |
+| `text` | a string | Model Builder, text import |
+| `code` | an `environment` module (exports `sessionStart`, reports fitness) or a `generator` (exports `generate`) | Neuroevolution, the code dialog, `.js` import |
+
+- `store.ts` keeps metadata in memory and bodies in IndexedDB (`db.ts`), so listing never loads weights. `SaveButton` saves from anywhere and links to the item.
+- `actions.ts`: tools register `assetActions` (`{ kinds, applies(meta), run(asset) }`). The library shows every action that applies to a card. Registrations live in each tool's `connections.ts`, imported eagerly by `experiments/index.ts`; they import the tool's modules only when run.
+- `convert.ts`: `moduleToMlp` / `loadMlpIntoModule` move weights between the autograd `Sequential` and the portable format. `foldEncoding` rewrites a network trained on standardized columns into one that takes and returns plain numbers, by folding input scaling into the first layer and output scaling into the last. That is what lets a supervised network play an environment.
+- Metadata carries `inputs`/`outputs` and `encoded`, so actions can decide fit without loading bodies (for example, "Evolve from it" only appears when an environment template has the same input and output counts).
+
+`library/connected.test.ts` checks a full chain: a generator writes examples, a network trains on them, the folded network balances the pole in the cart-pole environment far better than a fixed policy.
+
+### Examples from code
+
+`data/generator.ts` runs a generator module in a worker with a time limit. `generate({ random, count })` returns an array of examples (objects; each key becomes a column; `export const outputs = [...]` names the answer columns, otherwise the last column is the answer) or a string of text. `tableToText` turns a table into one line per example, `inputs → answer`, which a language model learns by predicting the next token.
+
+## 7. Guided learning
+
+- A lesson (`learn/lessons.ts`) is a list of steps: `{ title, body, experiment?, target?, task?, done?(), enter?(), view? }`. `target` names a `data-tour="…"` attribute to spotlight; `done()` is polled to check off the task; `enter()` prepares state; `view` opens a section on phones.
+- Lesson steps live next to the tool they teach (`experiments/<id>/lessons.tsx`) and load lazily; `learn/catalog.ts` registers tracks and lessons. A track appears on the home page once it has a lesson.
+- `Coach.tsx` renders the spotlight and the card, navigates to the lesson's tool, and stores progress (`learn/store.ts`).
+
+## 8. Playground runtime and neuroevolution
 
 User-authored environments run in a dedicated Worker per evaluation (`playground/runtime`). The environment owns the simulation and calls `ctx.network.predict(inputs)`, `ctx.render(view)`, `ctx.report(metrics)`, `ctx.step()` and `ctx.finish({ fitness })`. The engine (`training/neuroevolution`) owns the population: tournament selection, elitism, uniform crossover, Gaussian mutation, and bounded concurrent evaluation.
 
@@ -108,7 +145,7 @@ All candidates in a generation share one environment seed, `evaluationSeed(base,
 
 The full environment contract is in [PLAYGROUND_API.md](PLAYGROUND_API.md). Environments must never implement population management; if an environment needs a special engine path, the abstraction is wrong.
 
-## 7. Extension recipes
+## 9. Extension recipes
 
 | To add… | Do this |
 | --- | --- |
@@ -122,10 +159,14 @@ The full environment contract is in [PLAYGROUND_API.md](PLAYGROUND_API.md). Envi
 | a text corpus | `corpora.register({ id, label, hint, probe, generate: () => string })` |
 | a layer type | `layerTypes.register({ id, label, build: (spec, inFeatures, ctx) => ({ module, outFeatures }) })`, then use it in a `ModelSpec` |
 | a tensor op | Implement forward and backward with `makeResult` in `core/tensor/ops.ts` and add a finite-difference test. |
-| an environment | Add a `*.environment.js` under `playground/examples` and list it in `playground/templates.ts`. |
+| an environment | Add a `*.environment.js` under `playground/examples` and list it in `playground/templates.ts`. Its `ctx.finish({ fitness })` is all neuroevolution needs. |
+| a way of learning in the Model Builder | `builderMethods.register({ id, label, method, icon, body, uses, useFlow, sources })`. `useFlow()` returns `{ steps, step, setStep, open, blocker }`; or give `route` to send the method to another tool. |
+| an example generator | Add a `*.generator.js` under `data/generators` and register it in `data/generators.ts`. |
+| a connection between tools | `assetActions.register({ id, label, icon, kinds, applies, run })` in the tool's `connections.ts`. |
+| a lesson | Write its steps in `experiments/<id>/lessons.tsx`, tag the elements it points at with `data-tour`, and register it in `learn/catalog.ts`. |
 | an experiment | Create a folder and register it (section 5). |
 
-## 8. Deployment
+## 10. Deployment
 
 - Vite builds static assets with `base: "/webnn-playground/"`. Routing is hash-based (`#/lab`), so GitHub Pages needs no rewrites.
 - Each experiment is its own lazy chunk; three.js and CodeMirror load only with the views that use them.

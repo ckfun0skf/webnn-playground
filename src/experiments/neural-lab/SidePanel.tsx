@@ -41,7 +41,7 @@ function ArchitecturePanel() {
   const update = (l: number, patch: Partial<{ units: number; activation: string }>) => set({ hidden: hidden.map((h, i) => (i === l ? { ...h, ...patch } : h)) }, true);
   const options = activations.list().map((a) => ({ value: a.id, label: a.label, hint: a.formula, preview: <FunctionGlyph f={a.f} size={18} /> }));
   return (
-    <Panel title="Architecture" icon={<Layers size={13} />}>
+    <Panel title="Architecture" tour="lab-architecture" icon={<Layers size={13} />}>
       <div className="arch-list">
         {hidden.map((h, l) => (
           <div key={l} className="arch-row">
@@ -91,7 +91,7 @@ export function SidePanel() {
 
   return (
     <aside className="lab-side">
-      <Panel title="Data" icon={<Database size={13} />} actions={
+      <Panel title="Data" tour="lab-data" icon={<Database size={13} />} actions={
         <button className="icon-btn sm" onClick={() => set({ seed: config.seed + 1 }, true)} {...tipProps("Resample data and weights")}>
           <Dices size={14} />
         </button>

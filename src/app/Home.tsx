@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check, Play } from "lucide-react";
+import { lessonsOf, tracks } from "../learn/lessons";
+import { useLearn } from "../learn/store";
 import { experiments } from "./experiments";
 import { navigate } from "./router";
 import { setupCanvas } from "../ui/canvas";
@@ -77,6 +79,65 @@ function NeuralBackdrop() {
   return <canvas ref={ref} className="home-backdrop" />;
 }
 
+/** Step-by-step lessons, one track per way machines learn. */
+function LearningPath() {
+  const { active, completed, start } = useLearn();
+  const all = tracks.list().flatMap((t) => lessonsOf(t.id));
+  const resume = active ? all.find((l) => l.id === active.id) : null;
+  const firstOpen = all.find((l) => !completed.includes(l.id));
+  return (
+    <section className="learn-path">
+      <div className="learn-head">
+        <h2>Learn AI step by step</h2>
+        <p>
+          {completed.length ? `${completed.length} of ${all.length} lessons done` : "Short guided lessons — no background needed."}
+        </p>
+        {(resume || firstOpen) && (
+          <button className="btn primary learn-continue" onClick={() => start((resume ?? firstOpen)!.id)}>
+            <Play size={14} fill="currentColor" />
+            {resume ? `Continue: ${resume.label}` : completed.length ? `Next: ${firstOpen!.label}` : "Start the first lesson"}
+          </button>
+        )}
+      </div>
+      <div className="track-grid">
+        {tracks.list().map((t) => {
+          const Icon = t.icon;
+          const list = lessonsOf(t.id);
+          if (!list.length) return null;
+          return (
+            <div key={t.id} className="track" style={{ "--track": t.color } as React.CSSProperties}>
+              <div className="track-title">
+                <span className="track-icon">
+                  <Icon size={17} />
+                </span>
+                <div>
+                  <b>{t.method}</b>
+                  <span>{t.summary}</span>
+                </div>
+              </div>
+              <div className="track-lessons">
+                {list.map((l, i) => {
+                  const done = completed.includes(l.id);
+                  return (
+                    <button key={l.id} className={`lesson-row ${done ? "done" : ""} ${active?.id === l.id ? "active" : ""}`} onClick={() => start(l.id)}>
+                      <span className="lesson-num">{done ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
+                      <span>
+                        <b>{l.label}</b>
+                        <small>{l.summary}</small>
+                      </span>
+                      <span className="lesson-min">{l.minutes} min</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function Home() {
   const list = experiments.list();
   return (
@@ -89,6 +150,8 @@ export function Home() {
           </h1>
           <p>Build, train and dissect models live in your browser — every weight, gradient and activation in view.</p>
         </section>
+        <LearningPath />
+        <h2 className="home-section-title">Tools</h2>
         <section className="exp-grid">
           {list.map((e, i) => {
             const Icon = e.icon;

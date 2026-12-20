@@ -1,3 +1,4 @@
+import { buildBpeTokenizer, buildWordTokenizer, type Tokenizer } from "./tokenize";
 import { Registry, type Descriptor } from "../core/registry";
 import { createRng } from "../core/tensor";
 
@@ -79,21 +80,28 @@ corpora.register({
 /* Tokenizers                                                          */
 /* ------------------------------------------------------------------ */
 
-export interface Tokenizer {
-  vocab: string[];
-  encode(text: string): Int32Array;
-  decode(ids: ArrayLike<number>): string;
+export type { Tokenizer } from "./tokenize";
+
+export interface TokenizerOptions {
+  /** Target vocabulary size, for tokenizers that learn their vocabulary. */
+  vocabSize?: number;
 }
 
 export interface TokenizerDescriptor extends Descriptor {
-  build(corpus: string): Tokenizer;
+  /** One plain sentence on how text is split. */
+  hint: string;
+  /** Whether `vocabSize` applies. */
+  sized: boolean;
+  build(corpus: string, options?: TokenizerOptions): Tokenizer;
 }
 
 export const tokenizers = new Registry<TokenizerDescriptor>("tokenizer");
 
 tokenizers.register({
   id: "char",
-  label: "Character",
+  label: "Characters",
+  hint: "Every letter, digit and symbol is one token. Tiny vocabulary, long sequences.",
+  sized: false,
   build: (corpus) => {
     const vocab = [...new Set(corpus)].sort();
     const index = new Map(vocab.map((c, i) => [c, i]));
@@ -103,6 +111,22 @@ tokenizers.register({
       decode: (ids) => Array.from(ids, (i) => vocab[i] ?? "").join(""),
     };
   },
+});
+
+tokenizers.register({
+  id: "bpe",
+  label: "Subwords (BPE)",
+  hint: "Starts from characters and keeps merging the most common pairs — the way GPT splits text.",
+  sized: true,
+  build: (corpus, o) => buildBpeTokenizer(corpus, o?.vocabSize ?? 256),
+});
+
+tokenizers.register({
+  id: "word",
+  label: "Words",
+  hint: "Each common word is one token; rare words are spelled out letter by letter.",
+  sized: true,
+  build: (corpus, o) => buildWordTokenizer(corpus, o?.vocabSize ?? 256),
 });
 
 const RHYMES = `Twinkle, twinkle, little star,

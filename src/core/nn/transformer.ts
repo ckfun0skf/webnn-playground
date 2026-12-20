@@ -60,6 +60,9 @@ export class TransformerBlock extends Module {
   readonly fc: Linear;
   readonly out: Linear;
   readonly drop: Dropout;
+  /** Captured with the attention (see `GPT.setCapture`): MLP neuron activations and block output. */
+  lastHidden: Tensor | null = null;
+  lastOut: Tensor | null = null;
 
   constructor(dim: number, heads: number, rng: Rng, dropoutP = 0) {
     super();
@@ -73,8 +76,13 @@ export class TransformerBlock extends Module {
 
   forward(x: Tensor): Tensor {
     const h = add(x, this.drop.forward(this.attn.forward(this.ln1.forward(x))));
-    const m = this.out.forward(applyActivation("gelu", this.fc.forward(this.ln2.forward(h))));
-    return add(h, this.drop.forward(m));
+    const hidden = applyActivation("gelu", this.fc.forward(this.ln2.forward(h)));
+    const out = add(h, this.drop.forward(this.out.forward(hidden)));
+    if (this.attn.capture) {
+      this.lastHidden = hidden;
+      this.lastOut = out;
+    }
+    return out;
   }
 }
 
@@ -95,6 +103,9 @@ export class GPT extends Module {
   readonly blocks: TransformerBlock[];
   readonly lnFinal: LayerNorm;
   readonly head: Linear;
+  /** Captured input to the first block (token + position embedding). */
+  lastEmbedding: Tensor | null = null;
+  capture = false;
 
   constructor(readonly config: GPTConfig) {
     super();
@@ -117,14 +128,17 @@ export class GPT extends Module {
     const positions = new Int32Array(B * T);
     for (let b = 0; b < B; b += 1) for (let t = 0; t < T; t += 1) positions[b * T + t] = t;
     let x = add(this.tokenEmbedding.lookup(ids, [B, T]), this.positionEmbedding.lookup(positions, [B, T]));
+    if (this.capture) this.lastEmbedding = x;
     for (const block of this.blocks) x = block.forward(x);
     return this.head.forward(this.lnFinal.forward(x));
   }
 
   setCapture(on: boolean): void {
+    this.capture = on;
+    if (!on) this.lastEmbedding = null;
     for (const block of this.blocks) {
       block.attn.capture = on;
-      if (!on) block.attn.lastAttention = null;
+      if (!on) block.attn.lastAttention = block.lastHidden = block.lastOut = null;
     }
   }
 }

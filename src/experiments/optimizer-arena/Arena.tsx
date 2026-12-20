@@ -136,7 +136,7 @@ export default function OptimizerArena() {
       <button className="icon-btn" onClick={restart} {...tipProps(<TipLabel label="Restart" keys="r" />)}>
         <RotateCcw size={17} />
       </button>
-      <button className={`play-btn ${running ? "running" : ""}`} disabled={!canRun && !running} onClick={() => setUi({ running: !running })} {...tipProps(<TipLabel label={running ? "Pause" : "Race"} keys="space" />)}>
+      <button className={`play-btn ${running ? "running" : ""}`} data-tour="arena-play" disabled={!canRun && !running} onClick={() => setUi({ running: !running })} {...tipProps(<TipLabel label={running ? "Pause" : "Race"} keys="space" />)}>
         {running ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
       </button>
       {!compact && (
@@ -157,20 +157,20 @@ export default function OptimizerArena() {
   );
   const stepStat = <Stat label="Step" value={String(race?.step ?? 0).padStart(4, "0")} />;
   const view3d = (
-    <div className="panel arena-view">
+    <div className="panel arena-view" data-tour="arena-3d">
       <Surface3D surface={surface} grid={grid} autoRotate={!running} />
       <span className="view-hint">{compact ? "Drag to orbit · pinch to zoom" : "Drag to orbit · scroll to zoom"}</span>
     </div>
   );
   const view2d = (
-    <div className="panel arena-view">
+    <div className="panel arena-view" data-tour="arena-contour">
       <Contour surface={surface} grid={grid} />
       <span className="arena-formula mono">f(x, y) = {surface.formula}</span>
       <span className="view-hint">{compact ? "Tap to set the start point" : "Click anywhere to set the start point"}</span>
     </div>
   );
   const chart = (
-    <Panel title="f(θ) − f* over steps" className="arena-chart" bodyClass="arena-chart-body">
+    <Panel title="f(θ) − f* over steps" tour="arena-progress" className="arena-chart" bodyClass="arena-chart-body">
       <ValueChart min={grid.min} />
     </Panel>
   );
@@ -194,7 +194,7 @@ export default function OptimizerArena() {
             label: "Racers",
             icon: Users,
             render: () => (
-              <Panel title="Racers" className="arena-side" bodyClass="arena-side-body">
+              <Panel title="Racers" tour="arena-racers" className="arena-side" bodyClass="arena-side-body">
                 <div className="arena-compact-settings">
                   {noiseSlider}
                   <div className="field">
@@ -232,7 +232,7 @@ export default function OptimizerArena() {
         />
       </div>
 
-      <Panel title="Racers" className="arena-side" bodyClass="arena-side-body">
+      <Panel title="Racers" tour="arena-racers" className="arena-side" bodyClass="arena-side-body">
         <RacerList />
       </Panel>
 

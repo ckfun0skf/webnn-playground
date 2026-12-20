@@ -186,3 +186,99 @@ export const LabPreview = () => <Preview draw={drawLab} />;
 export const ArenaPreview = () => <Preview draw={drawArena} />;
 export const TransformerPreview = () => <Preview draw={drawTransformer} />;
 export const EvolutionPreview = () => <Preview draw={drawEvolution} />;
+
+function drawBuilder(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  // A table of examples feeding a small network whose answer column fills in.
+  const rows = 7;
+  const cols = 3;
+  const cw = Math.min(46, w * 0.11);
+  const rh = Math.min(18, (h * 0.7) / rows);
+  const tx = w * 0.07;
+  const ty = h / 2 - (rows * rh) / 2;
+  const active = Math.floor(t * 1.4) % rows;
+  for (let r = 0; r < rows; r += 1)
+    for (let c = 0; c < cols; c += 1) {
+      const out = c === cols - 1;
+      ctx.fillStyle = r === active ? (out ? "rgba(251,191,36,0.32)" : "rgba(34,211,238,0.22)") : out ? "rgba(251,191,36,0.1)" : "rgba(148,163,184,0.07)";
+      ctx.fillRect(tx + c * (cw + 3), ty + r * (rh + 3), cw, rh);
+    }
+  const layers = [2, 5, 5, 2];
+  const x0 = tx + cols * (cw + 3) + w * 0.12;
+  const x1 = w * 0.9;
+  const nodes = layers.map((n, l) => Array.from({ length: n }, (_, i) => ({ x: x0 + ((x1 - x0) * l) / (layers.length - 1), y: h / 2 + (i - (n - 1) / 2) * Math.min(28, (h * 0.75) / n) })));
+  const phase = (t * 1.4) % 1;
+  for (let l = 0; l < layers.length - 1; l += 1)
+    for (const a of nodes[l])
+      for (const b of nodes[l + 1]) {
+        const lit = Math.max(0, 1 - Math.abs(phase * (layers.length - 1) - l - 0.5) * 2);
+        ctx.strokeStyle = `rgba(139,123,255,${0.08 + lit * 0.35})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+  ctx.strokeStyle = "rgba(34,211,238,0.35)";
+  ctx.setLineDash([3, 4]);
+  ctx.beginPath();
+  ctx.moveTo(tx + cols * (cw + 3) + 4, ty + active * (rh + 3) + rh / 2);
+  ctx.lineTo(x0 - 8, h / 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  nodes.forEach((layer, l) =>
+    layer.forEach((n) => {
+      ctx.fillStyle = l === 0 ? "rgba(34,211,238,0.3)" : l === layers.length - 1 ? "rgba(251,191,36,0.35)" : "#121726";
+      ctx.strokeStyle = l === 0 ? "#22d3ee" : l === layers.length - 1 ? "#fbbf24" : "rgba(139,123,255,0.7)";
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }),
+  );
+}
+
+export const BuilderPreview = () => <Preview draw={drawBuilder} />;
+
+function drawLibrary(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  // Four kinds of things, with signals travelling between them.
+  const nodes = [
+    { x: 0.18, y: 0.3, c: "251,191,36" },
+    { x: 0.42, y: 0.68, c: "34,211,238" },
+    { x: 0.68, y: 0.32, c: "139,123,255" },
+    { x: 0.86, y: 0.72, c: "244,114,182" },
+  ].map((n) => ({ ...n, x: n.x * w, y: n.y * h }));
+  const edges = [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [1, 3],
+    [0, 2],
+  ];
+  edges.forEach(([a, b], i) => {
+    const A = nodes[a];
+    const B = nodes[b];
+    ctx.strokeStyle = "rgba(148,163,184,0.18)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(A.x, A.y);
+    ctx.lineTo(B.x, B.y);
+    ctx.stroke();
+    const p = (t * 0.45 + i * 0.27) % 1;
+    ctx.fillStyle = `rgba(${B.c},0.9)`;
+    ctx.beginPath();
+    ctx.arc(A.x + (B.x - A.x) * p, A.y + (B.y - A.y) * p, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  nodes.forEach((n, i) => {
+    const s = Math.min(w, h) * 0.11 * (1 + 0.05 * Math.sin(t * 2 + i));
+    ctx.fillStyle = `rgba(${n.c},0.16)`;
+    ctx.strokeStyle = `rgba(${n.c},0.7)`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(n.x - s, n.y - s * 0.75, s * 2, s * 1.5, 8);
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+export const LibraryPreview = () => <Preview draw={drawLibrary} />;

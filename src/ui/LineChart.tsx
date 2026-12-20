@@ -109,7 +109,7 @@ export function LineChart({
       ctx.lineTo(right, y);
       ctx.stroke();
       ctx.fillStyle = "#6b7489";
-      ctx.fillText(logY ? `1e${t}` : formatY(t), left - 6, y);
+      ctx.fillText(logY ? formatNumber(10 ** t) : formatY(t), left - 6, y);
     }
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
