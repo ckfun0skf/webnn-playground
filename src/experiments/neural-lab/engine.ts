@@ -283,14 +283,19 @@ export class LabSession {
     }
   }
 
-  /** Dead-neuron and saturation fractions per hidden layer, measured on the training set. */
-  activationStats(): { dead: number[]; saturated: number[]; values: Float32Array[] } {
-    if (!this.train.length) return { dead: [], saturated: [], values: [] };
+  /**
+   * Dead-neuron and saturation fractions per hidden layer, measured on the training set.
+   * `flat` is the fraction of (not switched-off) neurons that give the same output for every point:
+   * a layer that is all flat passes nothing on, so the network can only guess.
+   */
+  activationStats(): { dead: number[]; saturated: number[]; flat: number[]; values: Float32Array[] } {
+    if (!this.train.length) return { dead: [], saturated: [], flat: [], values: [] };
     return noGrad(() => {
       this.model.eval();
       const outs = this.trace(this.featurize(this.train));
       const dead: number[] = [];
       const saturated: number[] = [];
+      const flat: number[] = [];
       const values: Float32Array[] = [];
       this.hiddenTraceIndex.forEach((idx, l) => {
         const t = outs[idx];
@@ -299,20 +304,31 @@ export class LabSession {
         const fn = this.config.hidden[l].activation;
         let deadCount = 0;
         let sat = 0;
+        let flatCount = 0;
+        let active = 0;
         for (let u = 0; u < units; u += 1) {
           let alive = false;
+          let lo = Infinity;
+          let hi = -Infinity;
           for (let i = 0; i < n; i += 1) {
             const v = t.data[i * units + u];
             if (Math.abs(v) > 1e-6) alive = true;
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
             if ((fn === "tanh" && Math.abs(v) > 0.97) || (fn === "sigmoid" && (v < 0.03 || v > 0.97))) sat += 1;
           }
           if (!alive) deadCount += 1;
+          if (!this.isAblated(l, u)) {
+            active += 1;
+            if (hi - lo < 1e-3) flatCount += 1;
+          }
         }
         dead.push(deadCount / units);
+        flat.push(active ? flatCount / active : 0);
         saturated.push(sat / (units * n));
         values.push(t.data);
       });
-      return { dead, saturated, values };
+      return { dead, saturated, flat, values };
     });
   }
 
