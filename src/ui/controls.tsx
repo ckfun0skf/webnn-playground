@@ -162,6 +162,7 @@ export function Panel({
 /* ------------------------------------------------------------------ */
 
 export function formatNumber(v: number): string {
+  if (typeof v !== "number" || Number.isNaN(v)) return "—";
   if (v === 0) return "0";
   const a = Math.abs(v);
   if (a >= 1000) return v.toFixed(0);
