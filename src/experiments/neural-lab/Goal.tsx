@@ -119,7 +119,8 @@ export function LabGoal() {
     : classify
       ? "Learn each dot’s color from where it sits, then color the whole plane."
       : "Learn each dot’s value from where it sits, then fill in the whole plane.";
-  const tap = compact ? "Tap" : "Click";
+  // Phones open a card on tap; desktops explain on hover and act on click.
+  const look = compact ? "Tap" : "Hover over";
 
   return (
     <div className={`lab-goal ${open ? "open" : ""}`}>
@@ -143,13 +144,13 @@ export function LabGoal() {
           <div className="lab-help-row">
             <span className="lab-help-glyph glyph-in">x₁</span>
             <span>
-              <b>In</b> — the dot’s position. Faded inputs are extra features; {tap.toLowerCase()} one to feed it in.
+              <b>In</b> — the dot’s position: <b>x₁</b> how far right, <b>x₂</b> how far up. Faded ones are ready-made shapes built from them. {look} any input to see what it means.
             </span>
           </div>
           <div className="lab-help-row">
             <span className="lab-help-glyph glyph-neuron" />
             <span>
-              <b>Neurons</b> — each square shows where on the plane it fires: <b className="pos">blue</b> high, <b className="neg">orange</b> low. {tap} one to switch it off.
+              <b>Neurons</b> — each square shows where on the plane it fires: <b className="pos">blue</b> high, <b className="neg">orange</b> low. {compact ? "Tap one to look closer or switch it off." : "Click one to switch it off."}
             </span>
           </div>
           <div className="lab-help-row">

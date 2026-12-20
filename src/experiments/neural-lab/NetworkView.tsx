@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Minus, Plus, X } from "lucide-react";
 import { activations } from "../../core/nn";
 import { features } from "../../data/datasets2d";
@@ -11,6 +11,8 @@ import type { GridTrace, LabConfig, LabSession } from "./engine";
 
 
 type NodeRef = { kind: "input"; feature: number } | { kind: "hidden"; layer: number; unit: number } | { kind: "output"; unit: number };
+
+const nodeKey = (node: NodeRef) => (node.kind === "input" ? `i${node.feature}` : node.kind === "hidden" ? `h${node.layer}:${node.unit}` : `o${node.unit}`);
 
 const tmp: RGB = [0, 0, 0];
 
@@ -112,6 +114,61 @@ function NodePreview({ node }: { node: NodeRef }) {
     drawNode(c.getContext("2d")!, g, s, node);
   }, [node]);
   return <canvas ref={ref} width={GRID_RES} height={GRID_RES} style={{ width: 132, height: 132, borderRadius: 8, imageRendering: "auto", display: "block" }} />;
+}
+
+const CARD_W = 208;
+
+/** Tap card for a node on phones: what it is, its picture, and what it can do. */
+function NodeCard({
+  info,
+  node,
+  x,
+  y,
+  size,
+  width,
+  height,
+  onAction,
+  onClose,
+}: {
+  info: { title: string; hint: string; action?: string; extra?: string };
+  node: NodeRef;
+  x: number;
+  y: number;
+  size: number;
+  width: number;
+  height: number;
+  onAction(): void;
+  onClose(): void;
+}) {
+  const right = x + size + 8;
+  const left = right + CARD_W <= width - 4 ? right : Math.max(4, x - CARD_W - 8);
+  const card = useRef<HTMLDivElement>(null);
+  const [cardHeight, setCardHeight] = useState(290);
+  useLayoutEffect(() => {
+    if (card.current) setCardHeight(card.current.offsetHeight);
+  }, [info.title, info.action]);
+  const top = Math.max(4, Math.min(y - 8, height - cardHeight - 4));
+  return (
+    <>
+      <div className="node-card-scrim" onClick={onClose} />
+      <div ref={card} className="node-card" role="dialog" aria-label={info.title} style={{ left, top, width: CARD_W }}>
+        <div className="node-card-head">
+          <b>{info.title}</b>
+          <button className="icon-btn sm" aria-label="Close" onClick={onClose}>
+            <X size={14} />
+          </button>
+        </div>
+        <span>{info.hint}</span>
+        <NodePreview node={node} />
+        {info.extra && <span className="muted mono">{info.extra}</span>}
+        {info.action && (
+          <button className="btn sm" onClick={onAction}>
+            {info.action}
+          </button>
+        )}
+      </div>
+    </>
+  );
 }
 
 export function NetworkView() {
@@ -219,28 +276,54 @@ export function NetworkView() {
     setConfig({ hidden: config.hidden.map((h, i) => (i === l ? { ...h, ...patch } : h)) }, true);
   };
 
-  const tap = compact ? "Tap" : "Click";
-  const nodeTip = (node: NodeRef) => {
-    const s = session;
-    let title = "";
-    let detail = "";
+  /** Feed an input in or out, or switch a neuron off or back on. */
+  const toggle = (node: NodeRef) => {
     if (node.kind === "input") {
-      title = allFeatures[node.feature].label;
-      detail = `${tap} to ${activeFeature(node.feature) >= 0 ? "remove" : "add"} input`;
-    } else if (node.kind === "hidden") {
-      title = `Layer ${node.layer + 1} · neuron ${node.unit + 1}`;
-      if (s) detail = `bias ${formatNumber(s.dense[node.layer].bias?.data[node.unit] ?? 0)} · ${tap.toLowerCase()} to ${s.isAblated(node.layer, node.unit) ? "restore" : "switch off"}`;
-    } else {
-      title = task === "classification" ? `P(class ${node.unit + 1})` : "Prediction";
+      const id = allFeatures[node.feature].id;
+      const next = config.features.includes(id) ? config.features.filter((f) => f !== id) : [...config.features, id];
+      if (next.length) setConfig({ features: allFeatures.map((f) => f.id).filter((f) => next.includes(f)) }, true);
+    } else if (node.kind === "hidden" && session) {
+      session.toggleAblation(node.layer, node.unit);
+      runtime.refresh();
     }
+  };
+
+  /** What a node is, and what tapping or clicking it does. */
+  const nodeInfo = (node: NodeRef): { title: string; hint: string; action?: string; extra?: string } => {
+    if (node.kind === "input") {
+      const f = allFeatures[node.feature];
+      const on = activeFeature(node.feature) >= 0;
+      return { title: f.label, hint: f.hint, action: on ? (config.features.length > 1 ? "Stop feeding it in" : undefined) : "Feed it in" };
+    }
+    if (node.kind === "hidden") {
+      const off = !!session?.isAblated(node.layer, node.unit);
+      return {
+        title: `Layer ${node.layer + 1} · neuron ${node.unit + 1}`,
+        hint: "Fires where its picture is blue, stays low where it is orange.",
+        extra: session ? `bias ${formatNumber(session.dense[node.layer].bias?.data[node.unit] ?? 0)}` : undefined,
+        action: session ? (off ? "Switch back on" : "Switch off") : undefined,
+      };
+    }
+    return task === "classification"
+      ? { title: `Class ${node.unit + 1}`, hint: "How sure the network is that a dot here has this color." }
+      : { title: "Prediction", hint: "The network’s answer for every spot on the plane." };
+  };
+
+  const nodeTip = (node: NodeRef) => {
+    const info = nodeInfo(node);
     return (
-      <div style={{ display: "grid", gap: 6 }}>
-        <b>{title}</b>
+      <div style={{ display: "grid", gap: 6, maxWidth: 190 }}>
+        <b>{info.title}</b>
+        <span>{info.hint}</span>
         <NodePreview node={node} />
-        {detail && <span className="muted">{detail}</span>}
+        {(info.extra || info.action) && <span className="muted">{[info.extra, info.action && `Click: ${info.action.toLowerCase()}`].filter(Boolean).join(" · ")}</span>}
       </div>
     );
   };
+
+  // Phones have no hover: a tap opens a card that explains the node, with its action as a button.
+  const [picked, setPicked] = useState<{ node: NodeRef; ci: number; j: number } | null>(null);
+  useEffect(() => setPicked(null), [config, compact]);
 
   return (
     <div ref={wrap} className="netview">
@@ -320,7 +403,7 @@ export function NetworkView() {
                 )}
               </div>
               {col.nodes.map((node, j) => {
-                const key = node.kind === "input" ? `i${node.feature}` : node.kind === "hidden" ? `h${node.layer}:${node.unit}` : `o${node.unit}`;
+                const key = nodeKey(node);
                 const inactive = node.kind === "input" && activeFeature(node.feature) < 0;
                 const ablated = node.kind === "hidden" && session?.isAblated(node.layer, node.unit);
                 return (
@@ -334,17 +417,12 @@ export function NetworkView() {
                       height: S,
                       ...(node.kind === "output" && task === "classification" ? { "--ring": CLASS_COLORS[node.unit % 4] } : {}),
                     } as React.CSSProperties}
-                    {...tipProps(nodeTip(node))}
+                    aria-label={nodeInfo(node).title}
+                    {...(compact ? {} : tipProps(nodeTip(node)))}
                     onClick={() => {
                       useTip.getState().hide();
-                      if (node.kind === "input") {
-                        const id = allFeatures[node.feature].id;
-                        const next = config.features.includes(id) ? config.features.filter((f) => f !== id) : [...config.features, id];
-                        if (next.length) setConfig({ features: allFeatures.map((f) => f.id).filter((f) => next.includes(f)) }, true);
-                      } else if (node.kind === "hidden" && session) {
-                        session.toggleAblation(node.layer, node.unit);
-                        runtime.refresh();
-                      }
+                      if (compact) setPicked((p) => (p && nodeKey(p.node) === key ? null : { node, ci, j }));
+                      else toggle(node);
                     }}
                   >
                     <canvas
@@ -363,6 +441,23 @@ export function NetworkView() {
             </div>
           );
         })}
+
+      {picked && W > 0 && (
+        <NodeCard
+          info={nodeInfo(picked.node)}
+          node={picked.node}
+          x={colX(picked.ci)}
+          y={nodeY(picked.ci, picked.j)}
+          size={S}
+          width={W}
+          height={H}
+          onAction={() => {
+            toggle(picked.node);
+            setPicked(null);
+          }}
+          onClose={() => setPicked(null)}
+        />
+      )}
 
       {W > 0 && addSlot > 0 && (
         <button

@@ -183,19 +183,21 @@ function regression(n: number, noise: number, rng: Rng, f: (x: number, y: number
 /* ------------------------------------------------------------------ */
 
 export interface FeatureDescriptor extends Descriptor {
+  /** What the input means, in plain words. */
+  hint: string;
   f(x: number, y: number): number;
 }
 
 export const features = new Registry<FeatureDescriptor>("feature");
 const s = 1 / DOMAIN;
-features.register({ id: "x", label: "x₁", f: (x) => x * s });
-features.register({ id: "y", label: "x₂", f: (_x, y) => y * s });
-features.register({ id: "xx", label: "x₁²", f: (x) => (x * s) ** 2 });
-features.register({ id: "yy", label: "x₂²", f: (_x, y) => (y * s) ** 2 });
-features.register({ id: "xy", label: "x₁x₂", f: (x, y) => x * y * s * s });
-features.register({ id: "sinx", label: "sin x₁", f: (x) => Math.sin(x * 0.8) });
-features.register({ id: "siny", label: "sin x₂", f: (_x, y) => Math.sin(y * 0.8) });
-features.register({ id: "r", label: "‖x‖", f: (x, y) => Math.hypot(x, y) * s });
+features.register({ id: "x", label: "x₁", hint: "How far right the dot is.", f: (x) => x * s });
+features.register({ id: "y", label: "x₂", hint: "How far up the dot is.", f: (_x, y) => y * s });
+features.register({ id: "xx", label: "x₁²", hint: "x₁ squared: big at both the far left and far right.", f: (x) => (x * s) ** 2 });
+features.register({ id: "yy", label: "x₂²", hint: "x₂ squared: big at both the top and bottom.", f: (_x, y) => (y * s) ** 2 });
+features.register({ id: "xy", label: "x₁x₂", hint: "x₁ × x₂: positive top-right and bottom-left, negative elsewhere. Solves XOR on its own.", f: (x, y) => x * y * s * s });
+features.register({ id: "sinx", label: "sin x₁", hint: "A wave from left to right: vertical stripes.", f: (x) => Math.sin(x * 0.8) });
+features.register({ id: "siny", label: "sin x₂", hint: "A wave from bottom to top: horizontal stripes.", f: (_x, y) => Math.sin(y * 0.8) });
+features.register({ id: "r", label: "‖x‖", hint: "Distance from the center. Solves circles and rings almost on its own.", f: (x, y) => Math.hypot(x, y) * s });
 
 export interface SplitDataset {
   train: Point[];

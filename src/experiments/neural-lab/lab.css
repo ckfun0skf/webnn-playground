@@ -659,3 +659,44 @@
   justify-self: start;
   margin-top: 4px;
 }
+
+/* Tap card for a node (phones). */
+.node-card-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.node-card {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-solid);
+  box-shadow: 0 0 0 1px var(--line-2), var(--shadow);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.node-card b {
+  color: var(--text);
+}
+
+.node-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: -2px;
+}
+
+.node-card canvas {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1;
+  max-height: 150px;
+  object-fit: contain;
+}
