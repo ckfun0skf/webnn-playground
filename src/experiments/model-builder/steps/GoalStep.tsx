@@ -10,7 +10,7 @@ export function GoalStep() {
 
   return (
     <div className="goal">
-      <div className="method-grid" style={{ gridTemplateColumns: `repeat(${builderMethods.list().length}, minmax(0, 1fr))` }}>
+      <div className="method-grid">
         {builderMethods.list().map((m) => {
           const Icon = m.icon;
           const here = m.id === selected.id;

@@ -657,3 +657,7 @@ button.tok:hover {
 .builder.compact .preset-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.builder.compact .tokenizer-kinds .method-card {
+  display: flex;
+}
