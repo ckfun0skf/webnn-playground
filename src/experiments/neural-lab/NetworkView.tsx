@@ -7,7 +7,7 @@ import { CLASS_COLORS, CLASS_RGB, diverging, divergingCss, useSize, type RGB } f
 import { formatNumber, FunctionGlyph, Select, tipProps, useTip } from "../../ui/controls";
 import { GRID_RES, runtime, useFrame, useTick } from "./runtime";
 import { MAX_LAYERS, MAX_UNITS, useLab } from "./store";
-import type { GridTrace } from "./engine";
+import type { GridTrace, LabConfig, LabSession } from "./engine";
 
 
 type NodeRef = { kind: "input"; feature: number } | { kind: "hidden"; layer: number; unit: number } | { kind: "output"; unit: number };
@@ -58,6 +58,50 @@ function paintNode(img: ImageData, grid: GridTrace, node: NodeRef, task: string,
   }
 }
 
+/**
+ * Paint a node as the view lists it (inputs by their place in the full feature list) for the live
+ * session. Nodes the session does not have yet (it is rebuilt after the config changes) are skipped.
+ */
+function drawNode(ctx: CanvasRenderingContext2D, g: GridTrace, s: LabSession, node: NodeRef): void {
+  const img = ctx.createImageData(g.res, g.res);
+  if (node.kind === "input") {
+    const feature = features.list()[node.feature];
+    const idx = s.config.features.indexOf(feature.id);
+    if (idx >= 0 && g.inputs[idx]) paintNode(img, g, { kind: "input", feature: idx }, s.task, s.outputs);
+    else {
+      // Inactive feature: compute its own map directly.
+      for (let r = 0; r < g.res; r += 1)
+        for (let c = 0; c < g.res; c += 1) {
+          const x = -6 + ((c + 0.5) / g.res) * 12;
+          const y = 6 - ((r + 0.5) / g.res) * 12;
+          diverging(feature.f(x, y), tmp);
+          const i = (r * g.res + c) * 4;
+          img.data[i] = tmp[0];
+          img.data[i + 1] = tmp[1];
+          img.data[i + 2] = tmp[2];
+          img.data[i + 3] = 255;
+        }
+    }
+  } else if (node.kind === "hidden") {
+    const layer = s.config.hidden[node.layer];
+    if (!layer || !g.hidden[node.layer] || node.unit >= layer.units) return;
+    paintNode(img, g, node, s.task, s.outputs, layer.activation);
+  } else {
+    if (node.unit >= s.outputs) return;
+    paintNode(img, g, node, s.task, s.outputs);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** Whether a session was built from this architecture (it lags one render behind a config change). */
+function sameArchitecture(a: LabConfig, b: LabConfig): boolean {
+  return (
+    a.features.join() === b.features.join() &&
+    a.hidden.length === b.hidden.length &&
+    a.hidden.every((h, i) => h.units === b.hidden[i].units)
+  );
+}
+
 function NodePreview({ node }: { node: NodeRef }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -65,10 +109,7 @@ function NodePreview({ node }: { node: NodeRef }) {
     const g = runtime.grid;
     const c = ref.current;
     if (!s || !g || !c) return;
-    const ctx = c.getContext("2d")!;
-    const img = ctx.createImageData(g.res, g.res);
-    paintNode(img, g, node, s.task, s.outputs, node.kind === "hidden" ? s.config.hidden[node.layer].activation : undefined);
-    ctx.putImageData(img, 0, 0);
+    drawNode(c.getContext("2d")!, g, s, node);
   }, [node]);
   return <canvas ref={ref} width={GRID_RES} height={GRID_RES} style={{ width: 132, height: 132, borderRadius: 8, imageRendering: "auto", display: "block" }} />;
 }
@@ -80,9 +121,11 @@ export function NetworkView() {
   const running = useLab((s) => s.running);
   const setConfig = useLab((s) => s.set);
   const canvases = useRef(new Map<string, { el: HTMLCanvasElement; node: NodeRef }>());
-  const session = runtime.session;
-  const task = session?.task ?? "classification";
-  const outputs = session?.outputs ?? 2;
+  const live = runtime.session;
+  // Until the session is rebuilt for a new config, draw no weights from the old one.
+  const session = live && sameArchitecture(live.config, config) ? live : null;
+  const task = live?.task ?? "classification";
+  const outputs = live?.outputs ?? 2;
 
   // On phones the architecture is edited in the Setup view; the canvas only shows the network.
   const compact = useCompact();
@@ -127,38 +170,7 @@ export function NetworkView() {
     const g = runtime.grid;
     const s = runtime.session;
     if (!g || !s) return;
-    for (const { el, node } of canvases.current.values()) {
-      const ctx = el.getContext("2d")!;
-      if (node.kind === "input") {
-        const idx = s.config.features.indexOf(allFeatures[node.feature].id);
-        if (idx < 0) {
-          // Inactive feature: compute its own map directly.
-          const f = allFeatures[node.feature].f;
-          const img = ctx.createImageData(g.res, g.res);
-          for (let r = 0; r < g.res; r += 1)
-            for (let c = 0; c < g.res; c += 1) {
-              const x = -6 + ((c + 0.5) / g.res) * 12;
-              const y = 6 - ((r + 0.5) / g.res) * 12;
-              diverging(f(x, y), tmp);
-              const i = (r * g.res + c) * 4;
-              img.data[i] = tmp[0];
-              img.data[i + 1] = tmp[1];
-              img.data[i + 2] = tmp[2];
-              img.data[i + 3] = 255;
-            }
-          ctx.putImageData(img, 0, 0);
-          continue;
-        }
-        const img = ctx.createImageData(g.res, g.res);
-        paintNode(img, g, { kind: "input", feature: idx }, s.task, s.outputs);
-        ctx.putImageData(img, 0, 0);
-        continue;
-      }
-      if (node.kind === "hidden" && node.layer >= g.hidden.length) continue;
-      const img = ctx.createImageData(g.res, g.res);
-      paintNode(img, g, node, s.task, s.outputs, node.kind === "hidden" ? s.config.hidden[node.layer]?.activation : undefined);
-      ctx.putImageData(img, 0, 0);
-    }
+    for (const { el, node } of canvases.current.values()) drawNode(el.getContext("2d")!, g, s, node);
   }, [config, W, H, outputs]);
 
   // Edges
@@ -207,18 +219,17 @@ export function NetworkView() {
     setConfig({ hidden: config.hidden.map((h, i) => (i === l ? { ...h, ...patch } : h)) }, true);
   };
 
+  const tap = compact ? "Tap" : "Click";
   const nodeTip = (node: NodeRef) => {
-    const s = runtime.session;
-    if (!s) return null;
+    const s = session;
     let title = "";
     let detail = "";
     if (node.kind === "input") {
       title = allFeatures[node.feature].label;
-      detail = activeFeature(node.feature) >= 0 ? "Click to remove input" : "Click to add input";
+      detail = `${tap} to ${activeFeature(node.feature) >= 0 ? "remove" : "add"} input`;
     } else if (node.kind === "hidden") {
-      const d = s.dense[node.layer];
       title = `Layer ${node.layer + 1} · neuron ${node.unit + 1}`;
-      detail = `bias ${formatNumber(d.bias?.data[node.unit] ?? 0)} · click to ${s.isAblated(node.layer, node.unit) ? "restore" : "ablate"}`;
+      if (s) detail = `bias ${formatNumber(s.dense[node.layer].bias?.data[node.unit] ?? 0)} · ${tap.toLowerCase()} to ${s.isAblated(node.layer, node.unit) ? "restore" : "switch off"}`;
     } else {
       title = task === "classification" ? `P(class ${node.unit + 1})` : "Prediction";
     }

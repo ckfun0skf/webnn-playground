@@ -6,6 +6,7 @@ import { formatNumber, Kbd, Panel, Segmented, Stat, TipLabel, tipProps, Toggle }
 import { CompactPage, useCompact } from "../../ui/responsive";
 import { LabSession } from "./engine";
 import { Inspector } from "./Inspector";
+import { LabGoal } from "./Goal";
 import { NetworkView } from "./NetworkView";
 import { OutputPlot } from "./OutputPlot";
 import { runtime, useTick } from "./runtime";
@@ -211,6 +212,17 @@ function OutputPanel() {
   );
 }
 
+function NetworkPanel() {
+  return (
+    <section className="panel lab-network" data-tour="lab-network">
+      <LabGoal />
+      <div className="netview-area">
+        <NetworkView />
+      </div>
+    </section>
+  );
+}
+
 export default function NeuralLab() {
   useTrainingLoop();
   const compact = useCompact();
@@ -220,7 +232,7 @@ export default function NeuralLab() {
         page="lab"
         toolbar={<Toolbar />}
         sections={[
-          { id: "network", label: "Network", icon: Network, render: () => <section className="panel lab-network" data-tour="lab-network"><NetworkView /></section> },
+          { id: "network", label: "Network", icon: Network, render: () => <NetworkPanel /> },
           { id: "output", label: "Output", icon: ScatterChart, render: () => <OutputPanel /> },
           { id: "metrics", label: "Metrics", icon: Activity, render: () => <Inspector /> },
           { id: "setup", label: "Setup", icon: Settings2, render: () => <SidePanel /> },
@@ -232,9 +244,7 @@ export default function NeuralLab() {
     <div className="lab">
       <Toolbar />
       <SidePanel />
-      <section className="panel lab-network" data-tour="lab-network">
-        <NetworkView />
-      </section>
+      <NetworkPanel />
       <Inspector />
       <OutputPanel />
     </div>
