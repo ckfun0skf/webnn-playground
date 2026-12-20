@@ -1,12 +1,15 @@
-import { useRef, useState } from "react";
-import { CircleHelp, GraduationCap, Play, X } from "lucide-react";
-import { datasets2d } from "../../data/datasets2d";
+import { useMemo, useRef, useState } from "react";
+import { CircleHelp, GraduationCap, Play, TriangleAlert, Wrench, X } from "lucide-react";
+import { optimizers } from "../../core/optim";
+import { defaultsOf } from "../../core/registry";
+import { datasets2d, features } from "../../data/datasets2d";
 import { useLearn } from "../../learn/store";
 import { setupCanvas } from "../../ui/canvas";
 import { openCompactSection, useCompact } from "../../ui/responsive";
 import { drawOutput } from "./OutputPlot";
 import { runtime, useFrame, useTick } from "./runtime";
-import { useLab } from "./store";
+import { diagnose, type Diagnosis } from "./diagnose";
+import { DEFAULT_CONFIG, useLab } from "./store";
 
 const SEEN_KEY = "webnn-playground/lab-help-seen";
 const MINI = 52;
@@ -32,6 +35,49 @@ function MiniOutput() {
   return <canvas ref={ref} className="chart-canvas" />;
 }
 
+/** A learning rate the optimizer trains this lab's networks well with. */
+function safeLr(optimizer: string): number {
+  if (optimizer === DEFAULT_CONFIG.optimizer) return Number(DEFAULT_CONFIG.hyper.lr);
+  return Number(defaultsOf(optimizers.get(optimizer).hyper).lr);
+}
+
+const featureLabel = (id: string) => features.list().find((f) => f.id === id)?.label ?? id;
+
+/** Says why training is stuck and fixes it in one tap. */
+function Stuck({ d, epoch, lr }: { d: Diagnosis; epoch: number; lr: number }) {
+  const fix = () => {
+    const lab = useLab.getState();
+    const c = lab.config;
+    const patch: Parameters<typeof lab.set>[0] = {};
+    if (d.lrTooHigh) patch.hyper = { ...c.hyper, lr };
+    if (d.missing.length) patch.features = features.list().map((f) => f.id).filter((id) => c.features.includes(id) || d.missing.includes(id));
+    if (!d.lrTooHigh && !d.missing.length) patch.seed = c.seed + 1;
+    lab.set(patch, true);
+    lab.setUi({ running: true });
+  };
+  const missing = d.missing.map(featureLabel).join(" and ");
+  return (
+    <div className="lab-stuck" role="status">
+      <TriangleAlert size={16} className="lab-stuck-icon" />
+      <div className="lab-stuck-text">
+        <b>Stuck — it’s only guessing</b>
+        <span>
+          {d.flatLayers.length
+            ? "The neurons went flat: each gives the same answer everywhere, so nothing reaches Out."
+            : `No better than a coin flip after ${epoch} epochs.`}
+        </span>
+        {d.lrTooHigh && <span>Cause: the learning rate ({d.lr}) is too high — every step overshoots and pushes the neurons to their limits.</span>}
+        {!!missing && <span>{missing} {d.missing.length > 1 ? "are" : "is"} off — this pattern depends on where the dot sits on both axes.</span>}
+        {!d.lrTooHigh && !missing && <span>Starting again from new random weights usually gets it moving.</span>}
+        <button className="btn sm primary" onClick={fix}>
+          <Wrench size={13} />
+          {[d.lrTooHigh && `Learning rate ${lr}`, !!missing && `turn ${missing} on`, !d.lrTooHigh && !missing && "New weights"].filter(Boolean).join(", ")} · restart
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * What the network is learning, always in view above the network, with a short "how to read this"
  * that opens on the first visit.
@@ -45,6 +91,12 @@ export function LabGoal() {
   const [open, setOpen] = useState(() => !seen());
   const s = runtime.session;
   const classify = (s?.task ?? "classification") === "classification";
+  const optimizer = useLab((st) => st.config.optimizer);
+  const lr = safeLr(optimizer);
+  const step = s?.step ?? 0;
+  const records = s?.history.trainLoss.length ?? 0;
+  // Re-check only when training moved on.
+  const stuck = useMemo(() => (s ? diagnose(s, lr) : null), [s, step, records, lr]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => {
     setOpen(false);
@@ -80,6 +132,7 @@ export function LabGoal() {
           {open ? <X size={15} /> : <CircleHelp size={16} />}
         </button>
       </div>
+      {stuck && <Stuck d={stuck} epoch={s?.epoch ?? 0} lr={lr} />}
       {open && (
         <div className="lab-help">
           <div className="lab-help-row">
