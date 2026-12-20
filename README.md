@@ -11,7 +11,7 @@ An interactive lab for learning and researching neural networks, running entirel
 | **Transformer Lab** | Train a small GPT (causal self-attention, pre-LN blocks, AdamW, warmup-cosine) in a Web Worker, on built-in corpora or your own text. Watch live samples and the train/val curves, and explore every attention head, next-token probabilities and the embedding space. |
 | **Neuroevolution** | Evolve agents for a JavaScript environment you can edit (Snake ships built-in). Watch the whole population play live, follow the fitness curves, replay the champion, and export it as JSON or ONNX. Optional WebNN inference where the browser supports it. |
 
-The command palette (`Ctrl/⌘ K`) lists every action and its keyboard shortcut.
+The command palette (`Ctrl/⌘ K`) lists every action and its keyboard shortcut. On phones and tablets each experiment switches to a touch layout: one full-screen view at a time, view tabs, and a bottom navigation bar (a side rail in landscape).
 
 ## Run locally
 

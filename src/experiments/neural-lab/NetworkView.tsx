@@ -2,14 +2,13 @@ import { useEffect, useRef } from "react";
 import { Minus, Plus, X } from "lucide-react";
 import { activations } from "../../core/nn";
 import { features } from "../../data/datasets2d";
+import { useCompact } from "../../ui/responsive";
 import { CLASS_COLORS, CLASS_RGB, diverging, divergingCss, useSize, type RGB } from "../../ui/canvas";
 import { formatNumber, FunctionGlyph, Select, tipProps, useTip } from "../../ui/controls";
 import { GRID_RES, runtime, useFrame, useTick } from "./runtime";
-import { useLab } from "./store";
+import { MAX_LAYERS, MAX_UNITS, useLab } from "./store";
 import type { GridTrace } from "./engine";
 
-const MAX_UNITS = 8;
-const MAX_LAYERS = 6;
 
 type NodeRef = { kind: "input"; feature: number } | { kind: "hidden"; layer: number; unit: number } | { kind: "output"; unit: number };
 
@@ -85,28 +84,36 @@ export function NetworkView() {
   const task = session?.task ?? "classification";
   const outputs = session?.outputs ?? 2;
 
+  // On phones the architecture is edited in the Setup view; the canvas only shows the network.
+  const compact = useCompact();
   const allFeatures = features.list();
-  const columns: { header: string; nodes: NodeRef[] }[] = [
-    { header: "Features", nodes: allFeatures.map((_, i) => ({ kind: "input", feature: i }) as NodeRef) },
-    ...config.hidden.map((h, l) => ({
-      header: `Layer ${l + 1}`,
-      nodes: Array.from({ length: h.units }, (_, u) => ({ kind: "hidden", layer: l, unit: u }) as NodeRef),
-    })),
-    { header: "Output", nodes: Array.from({ length: outputs }, (_, u) => ({ kind: "output", unit: u }) as NodeRef) },
-  ];
-
-  // Geometry
   const W = size.width;
   const H = size.height;
-  const top = 64;
-  const maxNodes = Math.max(...columns.map((c) => c.nodes.length));
-  const S = Math.max(22, Math.min(46, (H - top - 20) / maxNodes - 8));
+  const addSlot = !compact && config.hidden.length < MAX_LAYERS ? 1 : 0;
+  const nCols = config.hidden.length + 2;
+  const left = compact ? 50 : 46;
+  const top = compact ? 30 : 64;
+  const maxNodes = Math.max(features.list().length, ...config.hidden.map((h) => h.units), outputs);
+  // Node size is bounded by the height and by the room between columns.
+  const nodeSize = (gapBetween: number) => Math.max(compact ? 18 : 22, Math.min(46, (H - top - 20) / maxNodes - 8, gapBetween * 0.58));
+  const columnsSpan = (right: number) => (W - left - right) / Math.max(1, nCols - 1 + addSlot * 0.5);
+  // Compact: leave exactly one node's width (plus a margin) to the right of the output column.
+  const spacing = compact ? columnsSpan(nodeSize(columnsSpan(40)) + 8) : columnsSpan(64);
+  // Short headers when columns are close together.
+  const short = spacing < 84;
+
+  const columns: { header: string; nodes: NodeRef[] }[] = [
+    { header: short ? "In" : "Features", nodes: allFeatures.map((_, i) => ({ kind: "input", feature: i }) as NodeRef) },
+    ...config.hidden.map((h, l) => ({
+      header: short ? `L${l + 1}` : `Layer ${l + 1}`,
+      nodes: Array.from({ length: h.units }, (_, u) => ({ kind: "hidden", layer: l, unit: u }) as NodeRef),
+    })),
+    { header: short || compact ? "Out" : "Output", nodes: Array.from({ length: outputs }, (_, u) => ({ kind: "output", unit: u }) as NodeRef) },
+  ];
+
+  const S = nodeSize(spacing);
   const gap = Math.min(10, S * 0.25);
-  const addSlot = config.hidden.length < MAX_LAYERS ? 1 : 0;
-  const colX = (i: number) => {
-    const n = columns.length + addSlot * 0.5;
-    return 46 + (i / Math.max(1, n - 1)) * (W - 110);
-  };
+  const colX = (i: number) => left + i * spacing;
   const nodeY = (col: number, j: number) => {
     const n = columns[col].nodes.length;
     const total = n * S + (n - 1) * gap;
@@ -269,9 +276,9 @@ export function NetworkView() {
           const l = ci - 1;
           return (
             <div key={`col-${ci}`}>
-              <div className="col-head" style={{ left: colX(ci) + S / 2, top: 6, width: Math.min(120, colX(1) - colX(0) - 14) }}>
+              <div className="col-head" style={{ left: colX(ci) + S / 2, top: compact ? 8 : 6, width: Math.min(120, spacing - 10) }}>
                 <span className="col-title">{col.header}</span>
-                {isHidden && (
+                {isHidden && !compact && (
                   <div className="col-controls">
                     <button className="icon-btn sm" disabled={config.hidden[l].units <= 1} onClick={() => updateHidden(l, { units: config.hidden[l].units - 1 })} {...tipProps("Remove neuron")}>
                       <Minus size={12} />
@@ -285,8 +292,8 @@ export function NetworkView() {
                     </button>
                   </div>
                 )}
-                {isHidden && (
-                  <div className={`col-act ${colX(1) - colX(0) < 96 ? "narrow" : ""}`}>
+                {isHidden && !compact && (
+                  <div className={`col-act ${spacing < 96 ? "narrow" : ""}`}>
                     <Select
                       compact
                       value={config.hidden[l].activation}

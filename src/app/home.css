@@ -45,7 +45,7 @@
 
 .exp-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 18px;
 }
 
@@ -133,4 +133,28 @@
   border-radius: 20px;
   background: rgba(148, 163, 184, 0.07);
   color: var(--text-3);
+}
+
+[data-layout="compact"] .home-inner {
+  padding: 44px 14px 24px;
+}
+
+[data-layout="compact"] .hero {
+  margin-bottom: 32px;
+}
+
+[data-layout="compact"] .hero h1 {
+  font-size: 38px;
+}
+
+[data-layout="compact"] .hero p {
+  font-size: 15px;
+}
+
+[data-layout="compact"] .exp-grid {
+  gap: 12px;
+}
+
+[data-layout="compact"] .home-backdrop {
+  height: 360px;
 }

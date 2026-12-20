@@ -24,6 +24,21 @@ export const useTip = create<TipState>((set) => ({
   hide: () => set({ content: null }),
 }));
 
+/** Kind of the pointer that last moved: tooltips sit above a finger, beside a cursor. */
+let lastPointer = "mouse";
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      lastPointer = e.pointerType;
+      // A tap elsewhere dismisses any tooltip; canvases that scrub re-show theirs on move.
+      if (e.pointerType !== "mouse") useTip.getState().hide();
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener("pointermove", (e) => (lastPointer = e.pointerType), { capture: true, passive: true });
+}
+
 export function TooltipHost() {
   const { content, x, y } = useTip();
   const ref = useRef<HTMLDivElement>(null);
@@ -33,10 +48,19 @@ export function TooltipHost() {
     if (!el) return;
     const w = el.offsetWidth;
     const h = el.offsetHeight;
-    let left = x + 14;
-    let top = y + 14;
-    if (left + w > window.innerWidth - 8) left = x - w - 14;
-    if (top + h > window.innerHeight - 8) top = y - h - 14;
+    let left: number;
+    let top: number;
+    if (lastPointer === "mouse") {
+      left = x + 14;
+      top = y + 14;
+      if (left + w > window.innerWidth - 8) left = x - w - 14;
+      if (top + h > window.innerHeight - 8) top = y - h - 14;
+    } else {
+      // Keep it clear of the finger: centered above the touch point, below it near the top edge.
+      left = Math.min(Math.max(8, x - w / 2), window.innerWidth - w - 8);
+      top = y - h - 36;
+      if (top < 8) top = y + 36;
+    }
     setPos({ left, top });
   }, [x, y, content]);
   if (!content) return null;
@@ -47,12 +71,29 @@ export function TooltipHost() {
   );
 }
 
-/** Props that attach a hover tooltip to any element. */
-export function tipProps(content: ReactNode) {
+/**
+ * Props that attach a hover tooltip to any element. Hover is mouse only: tapping a control
+ * should act, not leave a tooltip behind. Pass `tap` for purely informational elements
+ * (captions, labels) so a tap on a touch screen reveals the explanation instead.
+ */
+export function tipProps(content: ReactNode, { tap = false }: { tap?: boolean } = {}) {
+  const show = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") useTip.getState().show(e.clientX, e.clientY, content);
+  };
   return {
-    onMouseEnter: (e: React.MouseEvent) => useTip.getState().show(e.clientX, e.clientY, content),
-    onMouseMove: (e: React.MouseEvent) => useTip.getState().show(e.clientX, e.clientY, content),
-    onMouseLeave: () => useTip.getState().hide(),
+    onPointerEnter: show,
+    onPointerMove: show,
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse") useTip.getState().hide();
+    },
+    ...(tap
+      ? {
+          onPointerUp: (e: React.PointerEvent) => {
+            if (e.pointerType !== "mouse") useTip.getState().show(e.clientX, e.clientY, content);
+          },
+          "data-info": "",
+        }
+      : {}),
   };
 }
 
@@ -163,7 +204,7 @@ export function Slider({
   return (
     <label className="field" {...(hint ? tipProps(hint) : {})}>
       <span className="field-label">
-        <span>{label}</span>
+        <span {...(hint ? tipProps(hint, { tap: true }) : {})}>{label}</span>
         <span className="field-value">{format(value)}</span>
       </span>
       <input
@@ -302,13 +343,15 @@ export function Segmented<T extends string | number>({
   value,
   options,
   onChange,
+  className = "",
 }: {
   value: T;
   options: { value: T; label: ReactNode; tip?: ReactNode }[];
   onChange: (v: T) => void;
+  className?: string;
 }) {
   return (
-    <div className="segmented" role="radiogroup">
+    <div className={`segmented ${className}`} role="radiogroup">
       {options.map((o) => (
         <button
           key={String(o.value)}

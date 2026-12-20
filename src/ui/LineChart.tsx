@@ -206,12 +206,12 @@ export function LineChart({
         <canvas
           ref={canvas}
           className="chart-canvas"
-          onMouseMove={(e) => {
+          onPointerMove={(e) => {
             const g = geom.current;
             const x = e.nativeEvent.offsetX;
             setHoverX(g && x >= g.left && x <= g.right ? x : null);
           }}
-          onMouseLeave={() => {
+          onPointerLeave={() => {
             setHoverX(null);
             useTip.getState().hide();
           }}

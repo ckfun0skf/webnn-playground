@@ -1,23 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Brush, Eye, Grid2x2, Link2, Pause, Play, RotateCcw, StepForward } from "lucide-react";
+import { Activity, Brush, Eye, Grid2x2, Link2, Network, Pause, Play, RotateCcw, ScatterChart, Settings2, Share2, StepForward } from "lucide-react";
 import { useCommands } from "../../app/commands";
 import { CLASS_COLORS } from "../../ui/canvas";
 import { formatNumber, Kbd, Panel, Segmented, Stat, TipLabel, tipProps, Toggle } from "../../ui/controls";
+import { CompactPage, useCompact } from "../../ui/responsive";
 import { LabSession } from "./engine";
 import { Inspector } from "./Inspector";
 import { NetworkView } from "./NetworkView";
 import { OutputPlot } from "./OutputPlot";
 import { runtime, useTick } from "./runtime";
 import { SidePanel } from "./SidePanel";
-import { describeConfig, encodeConfig, useLab } from "./store";
+import { describeConfig, encodeConfig, SPEEDS, useLab } from "./store";
 import "./lab.css";
-
-const SPEEDS = [
-  { value: 1, label: "1×" },
-  { value: 5, label: "5×" },
-  { value: 25, label: "25×" },
-  { value: 0, label: "Max" },
-];
 
 function archive(session: LabSession) {
   if (session.step < 2) return;
@@ -111,8 +105,14 @@ function Toolbar() {
     s.record();
     runtime.refresh();
   };
+  const compact = useCompact();
   const share = async () => {
     const url = `${location.origin}${location.pathname}#/lab?c=${encodeConfig(config)}`;
+    if (compact && navigator.share) {
+      // Phones get the native share sheet; dismissing it is not an error worth reporting.
+      await navigator.share({ title: "Neural Lab", text: describeConfig(config), url }).catch(() => undefined);
+      return;
+    }
     await navigator.clipboard.writeText(url);
     setCopied(true);
     clearTimeout(timer.current);
@@ -129,7 +129,7 @@ function Toolbar() {
   ]);
 
   return (
-    <div className="lab-toolbar panel">
+    <div className={`${compact ? "compact-toolbar" : "lab-toolbar"} panel`}>
       <div className="lab-transport">
         <button className="icon-btn" onClick={reset} {...tipProps(<TipLabel label="Reset" keys="r" />)}>
           <RotateCcw size={17} />
@@ -137,32 +137,40 @@ function Toolbar() {
         <button className={`play-btn ${running ? "running" : ""}`} disabled={!s?.train.length} onClick={() => setUi({ running: !running })} {...tipProps(<TipLabel label={running ? "Pause" : "Train"} keys="space" />)}>
           {running ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
         </button>
-        <button className="icon-btn" disabled={!s?.train.length} onClick={step} {...tipProps(<TipLabel label="Single step" keys="right" />)}>
+        <button className="icon-btn wide-only" disabled={!s?.train.length} onClick={step} {...tipProps(<TipLabel label="Single step" keys="right" />)}>
           <StepForward size={17} />
         </button>
       </div>
       <div className="lab-counters">
         <Stat label="Epoch" value={String(s?.epoch ?? 0).padStart(4, "0")} />
-        <Stat label="Step" value={String(s?.step ?? 0).padStart(5, "0")} />
+        <span className="wide-only">
+          <Stat label="Step" value={String(s?.step ?? 0).padStart(5, "0")} />
+        </span>
       </div>
-      <Segmented value={speed} onChange={(v) => setUi({ speed: v })} options={SPEEDS.map((sp) => ({ ...sp, tip: sp.value ? `${sp.value} steps per frame` : "As many steps as fit in each frame" }))} />
+      <Segmented className="wide-only" value={speed} onChange={(v) => setUi({ speed: v })} options={SPEEDS.map((sp) => ({ ...sp, tip: sp.value ? `${sp.value} steps per frame` : "As many steps as fit in each frame" }))} />
       <div className="spacer" />
       {diverged ? (
         <span className="chip" style={{ color: "var(--bad)", borderColor: "rgba(251,113,133,0.4)" }}>
-          Diverged — lower the learning rate and reset
+          {compact ? "Diverged" : "Diverged — lower the learning rate and reset"}
         </span>
       ) : (
         <div className="lab-metrics">
           <Stat label="Train loss" value={trainLoss !== undefined && Number.isFinite(trainLoss) ? formatNumber(trainLoss) : "—"} />
-          {!!s?.test.length && <Stat label="Test loss" value={testLoss !== undefined && Number.isFinite(testLoss) ? formatNumber(testLoss) : "—"} />}
+          {!!s?.test.length && !compact && <Stat label="Test loss" value={testLoss !== undefined && Number.isFinite(testLoss) ? formatNumber(testLoss) : "—"} />}
           {s?.task === "classification" && <Stat label={s.test.length ? "Test acc" : "Accuracy"} value={acc !== undefined && Number.isFinite(acc) ? `${(acc * 100).toFixed(1)}%` : "—"} color="var(--good)" />}
-          <Stat label="Params" value={s?.model.parameterCount() ?? 0} />
+          {!compact && <Stat label="Params" value={s?.model.parameterCount() ?? 0} />}
         </div>
       )}
-      <button className="btn sm" onClick={share} {...tipProps("Copy a link that recreates this exact setup")}>
-        <Link2 size={13} />
-        {copied ? "Copied" : "Share"}
-      </button>
+      {compact ? (
+        <button className="icon-btn" aria-label="Share" onClick={share}>
+          <Share2 size={17} />
+        </button>
+      ) : (
+        <button className="btn sm" onClick={share} {...tipProps("Copy a link that recreates this exact setup")}>
+          <Link2 size={13} />
+          {copied ? "Copied" : "Share"}
+        </button>
+      )}
     </div>
   );
 }
@@ -204,6 +212,21 @@ function OutputPanel() {
 
 export default function NeuralLab() {
   useTrainingLoop();
+  const compact = useCompact();
+  if (compact) {
+    return (
+      <CompactPage
+        page="lab"
+        toolbar={<Toolbar />}
+        sections={[
+          { id: "network", label: "Network", icon: Network, render: () => <section className="panel lab-network"><NetworkView /></section> },
+          { id: "output", label: "Output", icon: ScatterChart, render: () => <OutputPanel /> },
+          { id: "metrics", label: "Metrics", icon: Activity, render: () => <Inspector /> },
+          { id: "setup", label: "Setup", icon: Settings2, render: () => <SidePanel /> },
+        ]}
+      />
+    );
+  }
   return (
     <div className="lab">
       <Toolbar />

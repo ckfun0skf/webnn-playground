@@ -4,8 +4,10 @@ import { experiments } from "./experiments";
 import { navigate, useRoute } from "./router";
 import { useCommands, useCommandStore } from "./commands";
 import { CommandPalette } from "./CommandPalette";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Home } from "./Home";
 import { Kbd, TooltipHost } from "../ui/controls";
+import { useCompact } from "../ui/responsive";
 import "../experiments";
 
 export default function App() {
@@ -27,39 +29,55 @@ export default function App() {
   ]);
 
   const Page = active?.component;
+  const compact = useCompact();
 
   return (
     <div className="shell">
-      <header className="topbar">
-        <a className="brand" href="#/" onClick={(e) => { e.preventDefault(); navigate(""); }}>
-          <span className="brand-mark">
-            <BrainCircuit size={16} strokeWidth={2.2} />
-          </span>
-          WebNN <small>Playground</small>
-        </a>
-        <nav className="nav-tabs" aria-label="Experiments">
-          {list.map((e) => {
-            const Icon = e.icon;
-            return (
-              <button
-                key={e.id}
-                className={`nav-tab ${active?.id === e.id ? "active" : ""}`}
-                style={{ "--tab-accent": e.accent } as React.CSSProperties}
-                onClick={() => navigate(e.id)}
-              >
-                <Icon size={15} />
-                {e.label}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="spacer" />
-        <button className="palette-trigger" onClick={() => setPaletteOpen(true)}>
-          <CommandIcon size={14} />
-          Commands
-          <Kbd keys="mod+k" />
-        </button>
-      </header>
+      {compact ? (
+        <header className="topbar compact">
+          <a className="brand" href="#/" onClick={(e) => { e.preventDefault(); navigate(""); }}>
+            <span className="brand-mark">
+              <BrainCircuit size={16} strokeWidth={2.2} />
+            </span>
+            {active ? active.label : <>WebNN <small>Playground</small></>}
+          </a>
+          <div className="spacer" />
+          <button className="icon-btn" aria-label="Commands" onClick={() => setPaletteOpen(true)}>
+            <CommandIcon size={17} />
+          </button>
+        </header>
+      ) : (
+        <header className="topbar">
+          <a className="brand" href="#/" onClick={(e) => { e.preventDefault(); navigate(""); }}>
+            <span className="brand-mark">
+              <BrainCircuit size={16} strokeWidth={2.2} />
+            </span>
+            WebNN <small>Playground</small>
+          </a>
+          <nav className="nav-tabs" aria-label="Experiments">
+            {list.map((e) => {
+              const Icon = e.icon;
+              return (
+                <button
+                  key={e.id}
+                  className={`nav-tab ${active?.id === e.id ? "active" : ""}`}
+                  style={{ "--tab-accent": e.accent } as React.CSSProperties}
+                  onClick={() => navigate(e.id)}
+                >
+                  <Icon size={15} />
+                  {e.label}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="spacer" />
+          <button className="palette-trigger" onClick={() => setPaletteOpen(true)}>
+            <CommandIcon size={14} />
+            Commands
+            <Kbd keys="mod+k" />
+          </button>
+        </header>
+      )}
       <main className="stage">
         <Suspense
           fallback={
@@ -68,9 +86,31 @@ export default function App() {
             </div>
           }
         >
-          {Page ? <Page key={active!.id} /> : <Home />}
+          <ErrorBoundary key={active?.id ?? "home"}>{Page ? <Page /> : <Home />}</ErrorBoundary>
         </Suspense>
       </main>
+      {compact && (
+        <nav className="bottom-nav" aria-label="Experiments">
+          <button className={`bottom-tab ${!active ? "active" : ""}`} onClick={() => navigate("")}>
+            <HomeIcon size={19} />
+            Home
+          </button>
+          {list.map((e) => {
+            const Icon = e.icon;
+            return (
+              <button
+                key={e.id}
+                className={`bottom-tab ${active?.id === e.id ? "active" : ""}`}
+                style={{ "--tab-accent": e.accent } as React.CSSProperties}
+                onClick={() => navigate(e.id)}
+              >
+                <Icon size={19} />
+                {e.shortLabel}
+              </button>
+            );
+          })}
+        </nav>
+      )}
       <CommandPalette />
       <TooltipHost />
     </div>

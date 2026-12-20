@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Code2, Cpu, Dices, Dna, Download, Eye, Play, Square, Trophy, X } from "lucide-react";
+import { Code2, Cpu, Dices, Dna, Download, Eye, Play, Settings2, Square, Trophy, X } from "lucide-react";
 import { create } from "zustand";
 import { useCommands } from "../../app/commands";
 import { createMLP, type ActivationFunction, type MLPNetwork } from "../../core/model";
@@ -12,6 +12,7 @@ import { DEFAULT_NEUROEVOLUTION_CONFIG, evaluationSeed, runNeuroevolution, type 
 import { divergingCss, useSize } from "../../ui/canvas";
 import { formatNumber, Panel, Segmented, Select, Slider, Stat, TipLabel, tipProps } from "../../ui/controls";
 import { Legend, LineChart } from "../../ui/LineChart";
+import { CompactPage, useCompact } from "../../ui/responsive";
 import { EnvironmentView } from "./EnvironmentView";
 import "./evolution.css";
 
@@ -250,8 +251,10 @@ export default function Evolution() {
   const r = run.current;
   const last = r.history.at(-1);
   const pop = s.config.populationSize;
+  const compact = useCompact();
   const [gridRef, gridSize] = useSize<HTMLDivElement>();
-  const gridCols = useMemo(() => bestColumns(pop, gridSize.width - 24, gridSize.height - 24, 8), [pop, gridSize]);
+  const gridPad = compact ? 16 : 24;
+  const gridCols = useMemo(() => bestColumns(pop, gridSize.width - gridPad, gridSize.height - gridPad, compact ? 6 : 8), [pop, gridSize, gridPad, compact]);
 
   useCommands("evolution", [
     { id: "evo-run", label: running ? "Stop evolution" : "Start evolution", group: "Neuroevolution", icon: running ? Square : Play, keys: "space", run: () => (running ? stop() : void start()) },
@@ -269,24 +272,192 @@ export default function Evolution() {
     ];
   }, [r.history]);
 
+  const templateSelect = (
+    <Select
+      label={compact ? "Environment" : undefined}
+      value={s.template}
+      onChange={(id) => {
+        const nt = PLAYGROUND_TEMPLATES.find((x) => x.id === id)!;
+        s.set({ template: id, source: nt.source, envParams: Object.fromEntries(nt.parameters.map((p) => [p.key, Number(p.default)])) });
+      }}
+      options={PLAYGROUND_TEMPLATES.map((x) => ({ value: x.id, label: x.name, hint: `${x.inputSize} inputs → ${x.outputSize} outputs` }))}
+    />
+  );
+  const playButton = (
+    <button className={`play-btn ${running ? "running" : ""}`} onClick={() => (running ? stop() : void start())} {...tipProps(<TipLabel label={running ? "Stop" : "Evolve"} keys="space" />)}>
+      {running ? <Square size={16} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
+    </button>
+  );
+  const side = (
+    <aside className="evo-side">
+      <Panel title="Agent network">
+        <div className="stack">
+          <div className="field">
+            <span className="field-label">Hidden layers</span>
+            <Segmented value={s.hidden} onChange={(v) => s.set({ hidden: v })} options={HIDDEN_ORDER.map((k) => ({ value: k, label: k === "none" ? "—" : k }))} />
+          </div>
+          <Select label="Activation" value={s.activation} onChange={(v) => s.set({ activation: v })} options={(["tanh", "relu", "sigmoid", "linear"] as const).map((a) => ({ value: a, label: a }))} />
+        </div>
+      </Panel>
+      <Panel title="Evolution">
+        <div className="stack">
+          <Slider label="Population" value={s.config.populationSize} min={4} max={96} step={4} onChange={(v) => setConfig({ populationSize: Math.round(v), eliteCount: Math.min(s.config.eliteCount, Math.round(v) - 1) })} format={(v) => String(Math.round(v))} />
+          <Slider label="Generations" value={s.config.generations} min={1} max={300} step={1} onChange={(v) => setConfig({ generations: Math.round(v) })} format={(v) => String(Math.round(v))} />
+          <Slider label="Elites kept" value={s.config.eliteCount} min={1} max={Math.max(1, Math.min(12, s.config.populationSize - 1))} step={1} onChange={(v) => setConfig({ eliteCount: Math.round(v) })} format={(v) => String(Math.round(v))} />
+          <Slider label="Mutation rate" value={s.config.mutationRate} min={0} max={1} step={0.01} onChange={(v) => setConfig({ mutationRate: v })} hint="Probability that each weight is perturbed" />
+          <Slider label="Mutation scale" value={s.config.mutationScale} min={0.01} max={2} step={0.01} onChange={(v) => setConfig({ mutationScale: v })} hint="Standard deviation of each perturbation" />
+          <Slider label="Crossover rate" value={s.config.crossoverRate} min={0} max={1} step={0.05} onChange={(v) => setConfig({ crossoverRate: v })} />
+        </div>
+      </Panel>
+      {(compact || t.parameters.length > 0) && (
+        <Panel title="Environment">
+          <div className="stack">
+            {compact && templateSelect}
+            {t.parameters.map((p) => (
+              <Slider
+                key={p.key}
+                label={p.label}
+                value={s.envParams[p.key] ?? Number(p.default)}
+                min={p.type === "randomSeed" ? 0 : (p.min ?? 0)}
+                max={p.type === "randomSeed" ? 9999 : Math.min(p.max ?? 1000, 2000)}
+                step={p.step ?? 1}
+                hint={p.description}
+                format={(v) => String(Math.round(v))}
+                onChange={(v) => s.set({ envParams: { ...s.envParams, [p.key]: Math.round(v) } })}
+              />
+            ))}
+          </div>
+        </Panel>
+      )}
+      <Panel title="Runtime" icon={<Cpu size={13} />}>
+        <div className="stack">
+          <Slider label="Parallel workers" value={s.config.maxConcurrentEvaluations} min={1} max={Math.max(2, navigator.hardwareConcurrency || 8)} step={1} onChange={(v) => setConfig({ maxConcurrentEvaluations: Math.round(v) })} format={(v) => String(Math.round(v))} hint="Candidates evaluated simultaneously, each in its own Web Worker" />
+          {WEBNN && (
+            <Select
+              label="Inference backend"
+              value={s.backend}
+              onChange={(v) => s.set({ backend: v })}
+              options={[
+                { value: "javascript", label: "JavaScript", hint: "Reference CPU implementation" },
+                { value: "auto", label: "WebNN · auto", hint: "Browser picks the device" },
+                { value: "high-performance", label: "WebNN · high performance", hint: "GPU preference" },
+                { value: "low-power", label: "WebNN · low power", hint: "NPU preference where available" },
+              ]}
+            />
+          )}
+        </div>
+      </Panel>
+    </aside>
+  );
+  const codeEditor = (
+    <div className="panel evo-main">
+      <div className="evo-code">
+        <Suspense fallback={null}>
+          <CodeEditor value={s.source} onChange={(v) => s.set({ source: v })} />
+        </Suspense>
+      </div>
+    </div>
+  );
+  const population = (
+    <div ref={gridRef} className="pop-grid" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
+      {Array.from({ length: pop }, (_, i) => {
+        const f = r.fitness.get(i);
+        const isBest = f !== undefined && r.best?.generation === r.generation && f === r.best.fitness;
+        return (
+          <div key={i} className={`pop-cell ${f !== undefined ? "done" : ""} ${isBest ? "best" : ""}`}>
+            <EnvironmentView view={r.views.get(i) ?? null} compact />
+            <span className="pop-label mono">
+              {!compact && `#${i + 1}`}
+              {f !== undefined && <b>{compact ? f.toFixed(f >= 10 ? 0 : 1) : formatNumber(f)}</b>}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+  const fitnessChart = (
+    <Panel title="Fitness per generation" className="evo-chart" bodyClass="fill-body" actions={<Legend items={chart.map((c) => ({ label: c.label, color: c.color, dash: !!c.dash }))} />}>
+      <LineChart series={chart} xLabel="generation" />
+    </Panel>
+  );
+  const champion = (
+    <Panel
+      title="Champion"
+      icon={<Trophy size={13} />}
+      className="evo-champion"
+      bodyClass="evo-champion-body"
+      actions={
+        r.best ? (
+          <span style={{ display: "flex", gap: 4 }}>
+            <button className="icon-btn sm" onClick={() => downloadNetworkFile(`${t.id}-champion.json`, JSON.stringify(r.best!.network, null, 2), "application/json")} {...tipProps("Download network as JSON")}>
+              <Download size={13} />
+            </button>
+            <button className="btn sm" onClick={() => downloadNetworkFile(`${t.id}-champion.onnx`, exportOnnxNetwork(r.best!.network) as BlobPart, "application/octet-stream")} {...tipProps("Download network as ONNX")}>
+              ONNX
+            </button>
+          </span>
+        ) : undefined
+      }
+    >
+      {r.best ? (
+        <>
+          <div className="champion-meta">
+            <Stat label="Fitness" value={formatNumber(r.best.fitness)} color="var(--good)" />
+            <Stat label="Born" value={`gen ${r.best.generation + 1}`} />
+            <span className="champion-actions">
+              <button className="btn primary sm" onClick={() => void replay()} disabled={replaying} {...tipProps("Replay the episode that earned this score")}>
+                <Eye size={13} /> {replaying ? "Playing…" : "Watch"}
+              </button>
+              <button className="icon-btn sm" onClick={() => void replay(true)} disabled={replaying} {...tipProps("Play on a new random board")}>
+                <Dices size={13} />
+              </button>
+              {replayView ? (
+                <button className="icon-btn sm" onClick={() => { replayAbort.current?.abort("closed"); setReplayView(null); }} {...tipProps("Back to the network")}>
+                  <X size={13} />
+                </button>
+              ) : null}
+            </span>
+          </div>
+          <div className="champion-view">{replayView ? <EnvironmentView view={replayView} /> : <MLPGraph network={r.best.network} />}</div>
+        </>
+      ) : (
+        <div className="empty-note">The best agent appears here once evolution starts.</div>
+      )}
+    </Panel>
+  );
+
+  if (compact) {
+    return (
+      <CompactPage
+        page="evolution"
+        className="evo-compact"
+        toolbar={
+          <div className="panel compact-toolbar">
+            {playButton}
+            <div className="lab-metrics">
+              <Stat label="Generation" value={`${r.history.length}`} />
+              <Stat label="Best ever" value={r.best ? formatNumber(r.best.fitness) : "—"} color="var(--good)" />
+              <Stat label="Gen mean" value={last ? formatNumber(last.meanFitness) : "—"} />
+            </div>
+          </div>
+        }
+        sections={[
+          { id: "population", label: "Population", icon: Dna, render: () => <section className="panel evo-main">{population}</section> },
+          { id: "champion", label: "Champion", icon: Trophy, render: () => (<>{champion}{fitnessChart}</>) },
+          { id: "setup", label: "Setup", icon: Settings2, render: () => side },
+          { id: "code", label: "Code", icon: Code2, render: () => codeEditor },
+        ]}
+      />
+    );
+  }
+
   return (
     <div className="evo">
       <div className="panel evo-toolbar">
-        <button className={`play-btn ${running ? "running" : ""}`} onClick={() => (running ? stop() : void start())} {...tipProps(<TipLabel label={running ? "Stop" : "Evolve"} keys="space" />)}>
-          {running ? <Square size={16} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
-        </button>
+        {playButton}
         <Stat label="Generation" value={`${r.history.length}`} sub={`of ${s.config.generations}`} />
         <Stat label="Evaluated" value={r.evaluated} />
-        <div style={{ width: 210 }}>
-          <Select
-            value={s.template}
-            onChange={(id) => {
-              const nt = PLAYGROUND_TEMPLATES.find((x) => x.id === id)!;
-              s.set({ template: id, source: nt.source, envParams: Object.fromEntries(nt.parameters.map((p) => [p.key, Number(p.default)])) });
-            }}
-            options={PLAYGROUND_TEMPLATES.map((x) => ({ value: x.id, label: x.name, hint: `${x.inputSize} inputs → ${x.outputSize} outputs` }))}
-          />
-        </div>
+        <div style={{ width: 210 }}>{templateSelect}</div>
         <div className="spacer" />
         {r.error ? (
           <span className="chip" style={{ color: "var(--bad)", borderColor: "rgba(251,113,133,0.4)", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} {...tipProps(r.error)}>
@@ -309,64 +480,7 @@ export default function Evolution() {
         />
       </div>
 
-      <aside className="evo-side">
-        <Panel title="Agent network">
-          <div className="stack">
-            <div className="field">
-              <span className="field-label">Hidden layers</span>
-              <Segmented value={s.hidden} onChange={(v) => s.set({ hidden: v })} options={HIDDEN_ORDER.map((k) => ({ value: k, label: k === "none" ? "—" : k }))} />
-            </div>
-            <Select label="Activation" value={s.activation} onChange={(v) => s.set({ activation: v })} options={(["tanh", "relu", "sigmoid", "linear"] as const).map((a) => ({ value: a, label: a }))} />
-          </div>
-        </Panel>
-        <Panel title="Evolution">
-          <div className="stack">
-            <Slider label="Population" value={s.config.populationSize} min={4} max={96} step={4} onChange={(v) => setConfig({ populationSize: Math.round(v), eliteCount: Math.min(s.config.eliteCount, Math.round(v) - 1) })} format={(v) => String(Math.round(v))} />
-            <Slider label="Generations" value={s.config.generations} min={1} max={300} step={1} onChange={(v) => setConfig({ generations: Math.round(v) })} format={(v) => String(Math.round(v))} />
-            <Slider label="Elites kept" value={s.config.eliteCount} min={1} max={Math.max(1, Math.min(12, s.config.populationSize - 1))} step={1} onChange={(v) => setConfig({ eliteCount: Math.round(v) })} format={(v) => String(Math.round(v))} />
-            <Slider label="Mutation rate" value={s.config.mutationRate} min={0} max={1} step={0.01} onChange={(v) => setConfig({ mutationRate: v })} hint="Probability that each weight is perturbed" />
-            <Slider label="Mutation scale" value={s.config.mutationScale} min={0.01} max={2} step={0.01} onChange={(v) => setConfig({ mutationScale: v })} hint="Standard deviation of each perturbation" />
-            <Slider label="Crossover rate" value={s.config.crossoverRate} min={0} max={1} step={0.05} onChange={(v) => setConfig({ crossoverRate: v })} />
-          </div>
-        </Panel>
-        {t.parameters.length > 0 && (
-          <Panel title="Environment">
-            <div className="stack">
-              {t.parameters.map((p) => (
-                <Slider
-                  key={p.key}
-                  label={p.label}
-                  value={s.envParams[p.key] ?? Number(p.default)}
-                  min={p.type === "randomSeed" ? 0 : (p.min ?? 0)}
-                  max={p.type === "randomSeed" ? 9999 : Math.min(p.max ?? 1000, 2000)}
-                  step={p.step ?? 1}
-                  hint={p.description}
-                  format={(v) => String(Math.round(v))}
-                  onChange={(v) => s.set({ envParams: { ...s.envParams, [p.key]: Math.round(v) } })}
-                />
-              ))}
-            </div>
-          </Panel>
-        )}
-        <Panel title="Runtime" icon={<Cpu size={13} />}>
-          <div className="stack">
-            <Slider label="Parallel workers" value={s.config.maxConcurrentEvaluations} min={1} max={Math.max(2, navigator.hardwareConcurrency || 8)} step={1} onChange={(v) => setConfig({ maxConcurrentEvaluations: Math.round(v) })} format={(v) => String(Math.round(v))} hint="Candidates evaluated simultaneously, each in its own Web Worker" />
-            {WEBNN && (
-              <Select
-                label="Inference backend"
-                value={s.backend}
-                onChange={(v) => s.set({ backend: v })}
-                options={[
-                  { value: "javascript", label: "JavaScript", hint: "Reference CPU implementation" },
-                  { value: "auto", label: "WebNN · auto", hint: "Browser picks the device" },
-                  { value: "high-performance", label: "WebNN · high performance", hint: "GPU preference" },
-                  { value: "low-power", label: "WebNN · low power", hint: "NPU preference where available" },
-                ]}
-              />
-            )}
-          </div>
-        </Panel>
-      </aside>
+      {side}
 
       <section className="panel evo-main">
         {s.view === "code" ? (
@@ -376,71 +490,13 @@ export default function Evolution() {
             </Suspense>
           </div>
         ) : (
-          <div ref={gridRef} className="pop-grid" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
-            {Array.from({ length: pop }, (_, i) => {
-              const f = r.fitness.get(i);
-              const isBest = f !== undefined && r.best?.generation === r.generation && f === r.best.fitness;
-              return (
-                <div key={i} className={`pop-cell ${f !== undefined ? "done" : ""} ${isBest ? "best" : ""}`}>
-                  <EnvironmentView view={r.views.get(i) ?? null} compact />
-                  <span className="pop-label mono">
-                    #{i + 1}
-                    {f !== undefined && <b>{formatNumber(f)}</b>}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          population
         )}
       </section>
 
-      <Panel title="Fitness per generation" className="evo-chart" bodyClass="fill-body" actions={<Legend items={chart.map((c) => ({ label: c.label, color: c.color, dash: !!c.dash }))} />}>
-        <LineChart series={chart} xLabel="generation" />
-      </Panel>
+      {fitnessChart}
 
-      <Panel
-        title="Champion"
-        icon={<Trophy size={13} />}
-        className="evo-champion"
-        bodyClass="evo-champion-body"
-        actions={
-          r.best ? (
-            <span style={{ display: "flex", gap: 4 }}>
-              <button className="icon-btn sm" onClick={() => downloadNetworkFile(`${t.id}-champion.json`, JSON.stringify(r.best!.network, null, 2), "application/json")} {...tipProps("Download network as JSON")}>
-                <Download size={13} />
-              </button>
-              <button className="btn sm" onClick={() => downloadNetworkFile(`${t.id}-champion.onnx`, exportOnnxNetwork(r.best!.network) as BlobPart, "application/octet-stream")} {...tipProps("Download network as ONNX")}>
-                ONNX
-              </button>
-            </span>
-          ) : undefined
-        }
-      >
-        {r.best ? (
-          <>
-            <div className="champion-meta">
-              <Stat label="Fitness" value={formatNumber(r.best.fitness)} color="var(--good)" />
-              <Stat label="Born" value={`gen ${r.best.generation + 1}`} />
-              <span className="champion-actions">
-                <button className="btn primary sm" onClick={() => void replay()} disabled={replaying} {...tipProps("Replay the episode that earned this score")}>
-                  <Eye size={13} /> {replaying ? "Playing…" : "Watch"}
-                </button>
-                <button className="icon-btn sm" onClick={() => void replay(true)} disabled={replaying} {...tipProps("Play on a new random board")}>
-                  <Dices size={13} />
-                </button>
-                {replayView ? (
-                  <button className="icon-btn sm" onClick={() => { replayAbort.current?.abort("closed"); setReplayView(null); }} {...tipProps("Back to the network")}>
-                    <X size={13} />
-                  </button>
-                ) : null}
-              </span>
-            </div>
-            <div className="champion-view">{replayView ? <EnvironmentView view={replayView} /> : <MLPGraph network={r.best.network} />}</div>
-          </>
-        ) : (
-          <div className="empty-note">The best agent appears here once evolution starts.</div>
-        )}
-      </Panel>
+      {champion}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { sequential, type RGB } from "../../ui/canvas";
@@ -132,9 +132,31 @@ function Trails({ surface, grid }: { surface: SurfaceDescriptor; grid: SurfaceGr
   );
 }
 
+const CAMERA: [number, number, number] = [2.3, 2.1, 2.7];
+const BASE_DISTANCE = Math.hypot(...CAMERA);
+
+/**
+ * Frames the terrain for any aspect ratio: narrow (portrait) views pull the camera back
+ * so the whole landscape fits, and the fog and zoom limits follow the distance.
+ */
+function Rig({ autoRotate }: { autoRotate: boolean }) {
+  const { camera, size, scene } = useThree();
+  const aspect = size.width / Math.max(1, size.height);
+  const distance = BASE_DISTANCE * Math.max(1, 1.2 / aspect);
+  useEffect(() => {
+    camera.position.setLength(distance);
+    const fog = scene.fog as THREE.Fog | null;
+    if (fog) {
+      fog.near = distance;
+      fog.far = distance * 2;
+    }
+  }, [camera, scene, distance]);
+  return <OrbitControls enableDamping autoRotate={autoRotate} autoRotateSpeed={0.6} minDistance={1.2} maxDistance={distance * 1.5} target={[0, 0, 0]} />;
+}
+
 export function Surface3D({ surface, grid, autoRotate }: { surface: SurfaceDescriptor; grid: SurfaceGrid; autoRotate: boolean }) {
   return (
-    <Canvas camera={{ position: [2.3, 2.1, 2.7], fov: 36 }} dpr={[1, 2]} gl={{ antialias: true }}>
+    <Canvas camera={{ position: CAMERA, fov: 36 }} dpr={[1, 2]} gl={{ antialias: true }}>
       <color attach="background" args={["#080b12"]} />
       <fog attach="fog" args={["#080b12", 4, 8]} />
       <ambientLight intensity={0.55} />
@@ -144,7 +166,7 @@ export function Surface3D({ surface, grid, autoRotate }: { surface: SurfaceDescr
         <Terrain surface={surface} grid={grid} />
         <Trails surface={surface} grid={grid} />
       </group>
-      <OrbitControls enableDamping autoRotate={autoRotate} autoRotateSpeed={0.6} minDistance={1.2} maxDistance={6} target={[0, 0, 0]} />
+      <Rig autoRotate={autoRotate} />
     </Canvas>
   );
 }

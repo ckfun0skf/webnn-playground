@@ -833,3 +833,364 @@ button:disabled {
   padding: 10px 12px;
   position: relative;
 }
+
+/* ---------------------------------------------------------------- */
+/* Touch                                                             */
+/* ---------------------------------------------------------------- */
+
+button,
+a,
+.range {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+canvas {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+@media (hover: none) {
+  /* Shortcuts mean nothing without a keyboard. */
+  .kbd {
+    display: none;
+  }
+
+  .range::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+  }
+
+  .range::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+
+  .range {
+    height: 28px;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Compact (phone) layout — driven by <html data-layout="compact">   */
+/* ---------------------------------------------------------------- */
+
+[data-layout="compact"] .shell {
+  height: 100dvh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.topbar.compact {
+  gap: 10px;
+  height: calc(48px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+}
+
+.topbar.compact .brand {
+  font-size: 15px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar.compact .brand-mark {
+  flex: none;
+}
+
+.bottom-nav {
+  display: flex;
+  justify-content: space-around;
+  gap: 2px;
+  padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  background: rgba(8, 10, 16, 0.92);
+  backdrop-filter: blur(14px);
+  z-index: 20;
+}
+
+.bottom-tab {
+  flex: 1;
+  max-width: 96px;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 6px 0 4px;
+  border-radius: 12px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 560;
+  transition: color 0.15s, background 0.15s;
+}
+
+.bottom-tab.active {
+  color: var(--text);
+  background: rgba(148, 163, 184, 0.07);
+}
+
+.bottom-tab.active svg {
+  color: var(--tab-accent, var(--accent));
+  filter: drop-shadow(0 0 8px var(--tab-accent, var(--accent)));
+}
+
+[data-layout="compact"] .stage {
+  overflow: hidden;
+}
+
+.compact-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
+}
+
+.view-tabs {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(148, 163, 184, 0.04);
+}
+
+.view-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.view-tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 7px;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.view-tab.active {
+  color: var(--text);
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.view-tab.active svg {
+  color: var(--accent);
+}
+
+.compact-view {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  animation: view-in 0.18s ease-out;
+}
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.compact-view.fill {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compact-view.fill > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.compact-view.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.compact-view.scroll > .panel {
+  flex: none;
+}
+
+/* Compact toolbars: transport on the left, the headline numbers on the right. */
+.compact-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  flex: none;
+}
+
+.compact-toolbar .lab-metrics,
+.compact-toolbar .lab-counters {
+  gap: 14px;
+}
+
+.compact-toolbar .stat-label {
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.compact-toolbar .stat-value {
+  font-size: 15px;
+}
+
+[data-layout="compact"] .wide-only {
+  display: none !important;
+}
+
+[data-layout="wide"] .compact-only {
+  display: none !important;
+}
+
+[data-layout="compact"] .palette-backdrop {
+  padding-top: calc(10px + env(safe-area-inset-top));
+}
+
+[data-layout="compact"] .palette {
+  width: calc(100vw - 20px);
+  max-height: 70dvh;
+}
+
+[data-layout="compact"] .palette-item {
+  min-height: 42px;
+}
+
+@media (hover: none) {
+  /* Elements that explain themselves on tap. */
+  [data-info] {
+    text-decoration: underline dotted rgba(148, 163, 184, 0.5);
+    text-underline-offset: 3px;
+  }
+}
+
+.crash {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.crash svg {
+  color: var(--warn);
+}
+
+.crash h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--text);
+}
+
+.crash p {
+  margin: 0 0 6px;
+  max-width: 420px;
+}
+
+/* iOS zooms into inputs with text smaller than 16px; keep the layout steady. */
+[data-layout="compact"] input:not([type="range"]),
+[data-layout="compact"] textarea {
+  font-size: 16px !important;
+}
+
+/* Charts scrub horizontally under a finger and still let the page scroll vertically. */
+.chart-wrap canvas {
+  touch-action: pan-y;
+}
+
+@media (max-width: 380px) {
+  .view-tab {
+    gap: 4px;
+    padding: 0 5px;
+  }
+
+  .view-tab svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* Landscape phones: every vertical pixel counts. A side rail replaces the top and bottom
+   bars, and the toolbar shares one row with icon-only view tabs. */
+@media (max-height: 520px) {
+  [data-layout="compact"] .shell {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "nav main";
+  }
+
+  [data-layout="compact"] .topbar.compact {
+    display: none;
+  }
+
+  [data-layout="compact"] .stage {
+    grid-area: main;
+  }
+
+  [data-layout="compact"] .bottom-nav {
+    grid-area: nav;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    width: calc(64px + env(safe-area-inset-left));
+    padding: 8px 6px 8px max(6px, env(safe-area-inset-left));
+    border-top: 0;
+    border-right: 1px solid var(--line);
+  }
+
+  [data-layout="compact"] .bottom-tab {
+    flex: none;
+    padding: 6px 0;
+    font-size: 9.5px;
+  }
+
+  [data-layout="compact"] .compact-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  [data-layout="compact"] .compact-page > .compact-view {
+    grid-column: 1 / -1;
+  }
+
+  [data-layout="compact"] .compact-toolbar {
+    padding: 4px 10px;
+  }
+
+  [data-layout="compact"] .compact-toolbar .play-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  [data-layout="compact"] .view-tabs {
+    align-self: center;
+  }
+
+  [data-layout="compact"] .view-tab {
+    width: 42px;
+    padding: 0;
+  }
+
+  [data-layout="compact"] .view-tab-label {
+    display: none;
+  }
+}

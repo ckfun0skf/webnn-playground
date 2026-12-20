@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, MessageSquareText, Pause, Play, RotateCcw, Sparkles, TextCursorInput } from "lucide-react";
+import { Boxes, MessageSquareText, Orbit, Pause, Play, RotateCcw, Settings2, Sparkles, TextCursorInput, TrendingDown } from "lucide-react";
 import { useCommands } from "../../app/commands";
 import { schedules } from "../../core/optim";
 import { corpora } from "../../data/text";
 import { sequential, setupCanvas, useSize } from "../../ui/canvas";
 import { formatNumber, Panel, Segmented, Select, Slider, Stat, TipLabel, tipProps, useTip } from "../../ui/controls";
 import { Legend, LineChart } from "../../ui/LineChart";
+import { CompactPage, useCompact } from "../../ui/responsive";
 import { client, useTL } from "./store";
 import "./transformer.css";
 
@@ -33,8 +34,9 @@ function Toolbar() {
     { id: "tl-generate", label: "Generate continuation", group: "Transformer Lab", icon: Sparkles, keys: "g", run: () => client.generate(), enabled: status !== "loading" && status !== "error" },
     ...corpora.list().map((c) => ({ id: `tl-corpus-${c.id}`, label: `Corpus: ${c.label}`, group: "Transformer Lab", run: () => set({ corpus: c.id }, true) })),
   ]);
+  const compact = useCompact();
   return (
-    <div className="panel tl-toolbar">
+    <div className={`panel ${compact ? "compact-toolbar" : "tl-toolbar"}`}>
       <div className="lab-transport">
         <button className="icon-btn" onClick={() => client.init()} {...tipProps(<TipLabel label="Reinitialize" keys="r" />)}>
           <RotateCcw size={17} />
@@ -44,22 +46,22 @@ function Toolbar() {
         </button>
       </div>
       <div className="tl-progress">
-        <Stat label="Step" value={`${step}`} sub={`of ${config.steps}`} />
-        <div className="tl-bar">
+        <Stat label="Step" value={`${step}`} sub={compact ? undefined : `of ${config.steps}`} />
+        <div className={`tl-bar ${compact ? "edge" : ""}`}>
           <span style={{ width: `${Math.min(100, (step / config.steps) * 100)}%` }} />
         </div>
       </div>
       <div className="spacer" />
       {status === "error" ? (
-        <span className="chip" style={{ color: "var(--bad)", borderColor: "rgba(251,113,133,0.4)" }}>
+        <span className="chip" style={{ color: "var(--bad)", borderColor: "rgba(251,113,133,0.4)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} {...tipProps(error, { tap: true })}>
           {error}
         </span>
       ) : (
         <div className="lab-metrics">
           <Stat label="Train loss" value={loss.length ? formatNumber(loss[loss.length - 1]) : "—"} />
           <Stat label="Val loss" value={valLoss.length ? formatNumber(valLoss[valLoss.length - 1]) : "—"} />
-          <Stat label="Tokens / s" value={running ? Math.round(tokensPerSec).toLocaleString() : "—"} />
-          <Stat label="Params" value={params.toLocaleString()} />
+          {!compact && <Stat label="Tokens / s" value={running ? Math.round(tokensPerSec).toLocaleString() : "—"} />}
+          {!compact && <Stat label="Params" value={params.toLocaleString()} />}
         </div>
       )}
     </div>
@@ -248,7 +250,7 @@ function AttentionDetail({ data, tokens }: { data: Float32Array; tokens: string[
       <canvas
         ref={ref}
         className="chart-canvas"
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           const c = cellAt(e);
           if (!c) return useTip.getState().hide();
           useTip.getState().show(e.clientX, e.clientY, (
@@ -257,7 +259,7 @@ function AttentionDetail({ data, tokens }: { data: Float32Array; tokens: string[
             </span>
           ));
         }}
-        onMouseLeave={() => useTip.getState().hide()}
+        onPointerLeave={() => useTip.getState().hide()}
         onClick={(e) => {
           const c = cellAt(e);
           if (c) setUi({ selectedPos: c.row });
@@ -338,6 +340,7 @@ function AttentionPanel() {
   const H = probe?.heads ?? config.heads;
   const head = (l: number, h: number) => probe!.attention[l].subarray(h * T * T, (h + 1) * T * T);
   const layer = Math.min(selectedLayer, (probe?.attention.length ?? 1) - 1);
+  const compact = useCompact();
   return (
     <Panel title="Attention" icon={<TextCursorInput size={13} />} className="tl-attn" bodyClass="tl-attn-body">
       <div className="prompt-row">
@@ -352,7 +355,7 @@ function AttentionPanel() {
           }}
           placeholder="Type a prompt…"
         />
-        <div style={{ width: 150 }}>
+        <div className="prompt-temp">
           <Slider label="Temperature" value={temperature} min={0.1} max={2} step={0.05} onChange={(v) => setUi({ temperature: v })} />
         </div>
         <button className="btn primary sm" disabled={generating || status === "loading" || status === "error"} onClick={() => client.generate()} {...tipProps(<TipLabel label="Sample a continuation" keys="g" />)}>
@@ -385,7 +388,7 @@ function AttentionPanel() {
           </div>
           <div className="attn-main">
             <div className="attn-caption muted">
-              Layer {layer + 1} · head {selectedHead + 1} · click a row to inspect it
+              Layer {layer + 1} · head {selectedHead + 1} · {compact ? "tap" : "click"} a row to inspect it
             </div>
             <AttentionDetail data={head(layer, Math.min(selectedHead, H - 1))} tokens={probe.tokens} />
           </div>
@@ -404,15 +407,34 @@ export default function TransformerLab() {
     client.start();
     return () => client.stop();
   }, []);
+  const compact = useCompact();
+  const embedding = (
+    <Panel title="Embedding space · PCA" className="tl-emb" bodyClass="fill-body">
+      <EmbeddingMap />
+    </Panel>
+  );
+  if (compact) {
+    return (
+      <CompactPage
+        page="transformer"
+        className="tl-compact"
+        toolbar={<Toolbar />}
+        sections={[
+          { id: "train", label: "Train", icon: TrendingDown, render: () => (<><LossPanel /><SamplesPanel /></>) },
+          { id: "attention", label: "Attention", icon: TextCursorInput, scroll: true, render: () => <AttentionPanel /> },
+          { id: "embeddings", label: "Embeddings", icon: Orbit, render: () => embedding },
+          { id: "setup", label: "Setup", icon: Settings2, render: () => <ConfigPanel /> },
+        ]}
+      />
+    );
+  }
   return (
     <div className="tl">
       <Toolbar />
       <ConfigPanel />
       <LossPanel />
       <SamplesPanel />
-      <Panel title="Embedding space · PCA" className="tl-emb" bodyClass="fill-body">
-        <EmbeddingMap />
-      </Panel>
+      {embedding}
       <AttentionPanel />
     </div>
   );
