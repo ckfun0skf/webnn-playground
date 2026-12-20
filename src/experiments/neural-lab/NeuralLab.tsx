@@ -134,7 +134,7 @@ function Toolbar() {
         <button className="icon-btn" onClick={reset} {...tipProps(<TipLabel label="Reset" keys="r" />)}>
           <RotateCcw size={17} />
         </button>
-        <button className={`play-btn ${running ? "running" : ""}`} disabled={!s?.train.length} onClick={() => setUi({ running: !running })} {...tipProps(<TipLabel label={running ? "Pause" : "Train"} keys="space" />)}>
+        <button className={`play-btn ${running ? "running" : ""}`} data-tour="lab-play" disabled={!s?.train.length} onClick={() => setUi({ running: !running })} {...tipProps(<TipLabel label={running ? "Pause" : "Train"} keys="space" />)}>
           {running ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
         </button>
         <button className="icon-btn wide-only" disabled={!s?.train.length} onClick={step} {...tipProps(<TipLabel label="Single step" keys="right" />)}>
@@ -183,6 +183,7 @@ function OutputPanel() {
   return (
     <Panel
       title="Output"
+      tour="lab-output"
       className="lab-output"
       bodyClass="lab-output-body"
       actions={
@@ -203,7 +204,7 @@ function OutputPanel() {
         </div>
       )}
       <div className="output-toggles">
-        {!!s?.test.length && <Toggle label={<span>Show test data <Kbd keys="t" /></span>} value={showTest} onChange={(v) => setUi({ showTest: v })} />}
+        {!!s?.test.length && <div data-tour="lab-show-test"><Toggle label={<span>Show test data <Kbd keys="t" /></span>} value={showTest} onChange={(v) => setUi({ showTest: v })} /></div>}
         <Toggle label={<span>Discrete output <Kbd keys="d" /></span>} value={discretize} onChange={(v) => setUi({ discretize: v })} />
       </div>
     </Panel>
@@ -219,7 +220,7 @@ export default function NeuralLab() {
         page="lab"
         toolbar={<Toolbar />}
         sections={[
-          { id: "network", label: "Network", icon: Network, render: () => <section className="panel lab-network"><NetworkView /></section> },
+          { id: "network", label: "Network", icon: Network, render: () => <section className="panel lab-network" data-tour="lab-network"><NetworkView /></section> },
           { id: "output", label: "Output", icon: ScatterChart, render: () => <OutputPanel /> },
           { id: "metrics", label: "Metrics", icon: Activity, render: () => <Inspector /> },
           { id: "setup", label: "Setup", icon: Settings2, render: () => <SidePanel /> },
@@ -231,7 +232,7 @@ export default function NeuralLab() {
     <div className="lab">
       <Toolbar />
       <SidePanel />
-      <section className="panel lab-network">
+      <section className="panel lab-network" data-tour="lab-network">
         <NetworkView />
       </section>
       <Inspector />

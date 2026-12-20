@@ -1,5 +1,5 @@
 import { Suspense, useMemo } from "react";
-import { BrainCircuit, Command as CommandIcon, Home as HomeIcon } from "lucide-react";
+import { BrainCircuit, Command as CommandIcon, GraduationCap, Home as HomeIcon } from "lucide-react";
 import { experiments } from "./experiments";
 import { navigate, useRoute } from "./router";
 import { useCommands, useCommandStore } from "./commands";
@@ -9,6 +9,10 @@ import { Home } from "./Home";
 import { Kbd, TooltipHost } from "../ui/controls";
 import { useCompact } from "../ui/responsive";
 import "../experiments";
+import "../learn/catalog";
+import { Coach } from "../learn/Coach";
+import { lessons } from "../learn/lessons";
+import { useLearn } from "../learn/store";
 
 export default function App() {
   const route = useRoute();
@@ -26,6 +30,7 @@ export default function App() {
       keys: `shift+${i + 1}`,
       run: () => navigate(e.id),
     })),
+    ...lessons.list().map((l) => ({ id: `lesson-${l.id}`, label: `Lesson: ${l.label}`, group: "Learn", icon: GraduationCap, run: () => useLearn.getState().start(l.id) })),
   ]);
 
   const Page = active?.component;
@@ -65,7 +70,8 @@ export default function App() {
                   onClick={() => navigate(e.id)}
                 >
                   <Icon size={15} />
-                  {e.label}
+                  <span className="nav-long">{e.label}</span>
+                  <span className="nav-short">{e.shortLabel}</span>
                 </button>
               );
             })}
@@ -111,6 +117,7 @@ export default function App() {
           })}
         </nav>
       )}
+      <Coach />
       <CommandPalette />
       <TooltipHost />
     </div>

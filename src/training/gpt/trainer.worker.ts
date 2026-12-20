@@ -3,7 +3,7 @@ import { GPT } from "../../core/nn";
 import { optimizers, schedules, type Optimizer } from "../../core/optim";
 import { createRng, crossEntropy, noGrad, type Rng } from "../../core/tensor";
 import { tokenizers, type Tokenizer } from "../../data/text";
-import type { FromWorker, TLConfig, ToWorker } from "./protocol";
+import { trainStepFlops, type FromWorker, type TLConfig, type ToWorker, type TokenTrace } from "./protocol";
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
@@ -172,6 +172,90 @@ function probe(id: number, text: string) {
   );
 }
 
+/** Measures this device's training speed on a small model, in floating-point operations per ms. */
+function benchmark(id: number) {
+  const c = { layers: 2, dim: 32, heads: 4, context: 32, batch: 8 };
+  const V = 64;
+  const r = createRng(1);
+  const m = new GPT({ vocabSize: V, contextLength: c.context, dim: c.dim, heads: c.heads, layers: c.layers, dropout: 0, seed: 1 });
+  const opt = optimizers.get("adamw").create(m.parameters(), { lr: 0.001, beta1: 0.9, beta2: 0.99, weightDecay: 0.01 });
+  const ids = Int32Array.from({ length: c.batch * c.context }, () => r.int(V));
+  const run = () => {
+    opt.zeroGrad();
+    crossEntropy(m.logits(ids, c.batch, c.context), ids).backward();
+    opt.step();
+  };
+  run();
+  const t0 = performance.now();
+  let n = 0;
+  while (n < 3 || performance.now() - t0 < 250) {
+    run();
+    n += 1;
+  }
+  const ms = (performance.now() - t0) / n;
+  post({ type: "benchmark", id, flopsPerMs: trainStepFlops(c, V) / ms });
+}
+
+function sample(probs: Float64Array, sum: number): number {
+  let r = rng() * sum;
+  for (let v = 0; v < probs.length; v += 1) {
+    r -= probs[v];
+    if (r <= 0) return v;
+  }
+  return probs.length - 1;
+}
+
+/** Picks one next token and records what every layer did at the last position. */
+function trace(id: number, base: number[], temperature: number) {
+  const ids = base.length ? base : [rng.int(tokenizer.vocab.length)];
+  const ctx = ids.slice(-config.context);
+  const T = ctx.length;
+  const V = tokenizer.vocab.length;
+  const D = config.dim;
+  const H = config.heads;
+  const lastRow = (t: Float32Array, width: number) => t.slice((T - 1) * width, T * width);
+  const result = noGrad(() => {
+    model.eval();
+    model.setCapture(true);
+    const logits = model.logits(ctx, 1, T);
+    const embedding = lastRow(model.lastEmbedding!.data, D);
+    const attention = model.blocks.map((b) => {
+      const a = b.attn.lastAttention!.data; // [1, H, T, T]
+      const out = new Float32Array(H * T);
+      for (let h = 0; h < H; h += 1) for (let j = 0; j < T; j += 1) out[h * T + j] = a[(h * T + (T - 1)) * T + j];
+      return out;
+    });
+    const hidden = model.blocks.map((b) => lastRow(b.lastHidden!.data, 4 * D));
+    const residual = model.blocks.map((b) => lastRow(b.lastOut!.data, D));
+    model.setCapture(false);
+    const last = logits.data.subarray((T - 1) * V, T * V);
+    let max = -Infinity;
+    for (let v = 0; v < V; v += 1) max = Math.max(max, last[v]);
+    const plain = new Float64Array(V);
+    let plainSum = 0;
+    for (let v = 0; v < V; v += 1) plainSum += plain[v] = Math.exp(last[v] - max);
+    const tempered = new Float64Array(V);
+    let sum = 0;
+    for (let v = 0; v < V; v += 1) sum += tempered[v] = Math.exp((last[v] - max) / Math.max(0.05, temperature));
+    const next = sample(tempered, sum);
+    const order = Array.from({ length: V }, (_, v) => v).sort((a, b) => plain[b] - plain[a]).slice(0, 12);
+    const t: TokenTrace = {
+      context: ctx.map((i) => tokenizer.vocab[i]),
+      embedding,
+      attention,
+      hidden,
+      residual,
+      top: order.map((v) => ({ token: tokenizer.vocab[v], p: plain[v] / plainSum })),
+      chosen: tokenizer.vocab[next],
+      chosenP: plain[next] / plainSum,
+      heads: H,
+    };
+    return { next, t };
+  });
+  const buffers = [result.t.embedding, ...result.t.attention, ...result.t.hidden, ...result.t.residual].map((a) => a.buffer);
+  post({ type: "traced", id, ids: [...ids, result.next], trace: result.t }, buffers);
+}
+
 function sendProgress() {
   const now = performance.now();
   const elapsed = (now - windowStart) / 1000;
@@ -208,7 +292,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       running = false;
       config = m.config;
       rng = createRng(config.seed);
-      tokenizer = tokenizers.get("char").build(m.text);
+      tokenizer = tokenizers.get(config.tokenizer ?? "char").build(m.text, { vocabSize: config.vocabSize });
       const all = tokenizer.encode(m.text);
       const cut = Math.floor(all.length * 0.9);
       train = all.slice(0, cut);
@@ -216,7 +300,8 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       if (train.length < config.context + 2) throw new Error("The corpus is too short for this context length.");
       model = new GPT({ vocabSize: tokenizer.vocab.length, contextLength: config.context, dim: config.dim, heads: config.heads, layers: config.layers, dropout: config.dropout, seed: config.seed });
       optimizer = optimizers.get("adamw").create(model.parameters(), { lr: config.lr, beta1: 0.9, beta2: 0.99, weightDecay: 0.01 });
-      step = 0;
+      if (m.weights) model.loadStateDict(m.weights);
+      step = m.step ?? 0;
       lastLoss = NaN;
       lastVal = validate();
       post({ type: "ready", vocab: tokenizer.vocab, params: model.parameterCount(), trainTokens: train.length });
@@ -236,6 +321,9 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       Object.assign(config, m.patch);
       sendProgress();
     } else if (m.type === "probe") probe(m.id, m.text);
+    else if (m.type === "benchmark") benchmark(m.id);
+    else if (m.type === "export") post({ type: "exported", id: m.id, weights: model.stateDict(), vocab: tokenizer.vocab, step });
+    else if (m.type === "trace") trace(m.id, m.prompt !== undefined ? Array.from(tokenizer.encode(m.prompt)) : m.ids, m.temperature);
     else if (m.type === "generate") post({ type: "generated", id: m.id, text: generate(m.prompt, m.length, m.temperature) });
   } catch (error) {
     running = false;

@@ -1,5 +1,7 @@
 import blankSource from "./examples/blank.environment.js?raw";
 import snakeSource from "./examples/snake.environment.js?raw";
+import cartpoleSource from "./examples/cartpole.environment.js?raw";
+import seekerSource from "./examples/seeker.environment.js?raw";
 
 export const PLAYGROUND_TEMPLATES = [
   {
@@ -20,5 +22,27 @@ export const PLAYGROUND_TEMPLATES = [
       { key: "randomSeed", label: "Random seed", type: "randomSeed" as const, default: 42, description: "Shared seed across candidates within one generation." },
     ],
     source: snakeSource,
+  },
+  {
+    id: "cartpole",
+    name: "Pole balancing",
+    inputSize: 4,
+    outputSize: 2,
+    parameters: [
+      { key: "maxSteps", label: "Maximum steps", type: "number" as const, default: 500, min: 50, max: 5000, step: 50, description: "A session that balances this long ends with full marks." },
+      { key: "randomSeed", label: "Random seed", type: "randomSeed" as const, default: 7, description: "Shared starting wobble for every candidate in a generation." },
+    ],
+    source: cartpoleSource,
+  },
+  {
+    id: "seeker",
+    name: "Target seeker",
+    inputSize: 6,
+    outputSize: 2,
+    parameters: [
+      { key: "maxSteps", label: "Maximum steps", type: "number" as const, default: 400, min: 50, max: 5000, step: 50, description: "Length of one session." },
+      { key: "randomSeed", label: "Random seed", type: "randomSeed" as const, default: 3, description: "Shared target positions for every candidate in a generation." },
+    ],
+    source: seekerSource,
   },
 ];

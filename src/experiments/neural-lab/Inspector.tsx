@@ -15,7 +15,7 @@ export function Inspector() {
   const [tab, setTab] = useState<Tab>("loss");
   const runs = useLab((s) => s.runs);
   return (
-    <section className="panel inspector">
+    <section className="panel inspector" data-tour="lab-metrics">
       <header className="panel-head">
         <Segmented
           value={tab}

@@ -1,86 +1,25 @@
+import { useEvoProgress } from "./progress";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Code2, Cpu, Dices, Dna, Download, Eye, Play, Settings2, Square, Trophy, X } from "lucide-react";
-import { create } from "zustand";
+import { Code2, Cpu, Dices, Dna, Download, Eye, Library, Play, Settings2, Square, Trophy, X } from "lucide-react";
 import { useCommands } from "../../app/commands";
-import { createMLP, type ActivationFunction, type MLPNetwork } from "../../core/model";
+import { createMLP, type MLPNetwork } from "../../core/model";
 import { downloadNetworkFile, exportOnnxNetwork } from "../../core/model/io";
 import { createSeededRandom } from "../../playground/runtime/random";
 import { runPlaygroundSession } from "../../playground/runtime";
 import { PLAYGROUND_TEMPLATES } from "../../playground/templates";
-import type { InferenceBackend } from "../../playground/api";
-import { DEFAULT_NEUROEVOLUTION_CONFIG, evaluationSeed, runNeuroevolution, type GenerationSummary, type NeuroevolutionConfig } from "../../training/neuroevolution";
+import { evaluationSeed, runNeuroevolution, type GenerationSummary, type NeuroevolutionConfig } from "../../training/neuroevolution";
 import { divergingCss, useSize } from "../../ui/canvas";
 import { formatNumber, Panel, Segmented, Select, Slider, Stat, TipLabel, tipProps } from "../../ui/controls";
 import { Legend, LineChart } from "../../ui/LineChart";
 import { CompactPage, useCompact } from "../../ui/responsive";
 import { EnvironmentView } from "./EnvironmentView";
+import { dimensionsOf, HIDDEN_ORDER, HIDDEN_PRESETS, useEvo, WEBNN } from "./store";
+import { SaveButton } from "../../library/SaveButton";
+import { shapeOf } from "../../library/convert";
+import { championAsset, environmentAsset, fits, SeedPicker } from "./library";
 import "./evolution.css";
 
-const CodeEditor = lazy(() => import("./CodeEditor"));
-
-const HIDDEN_PRESETS: Record<string, number[]> = { none: [], "8": [8], "16": [16], "16-8": [16, 8], "24-12": [24, 12] };
-const HIDDEN_ORDER = ["none", "8", "16", "16-8", "24-12"];
-const WEBNN = typeof navigator !== "undefined" && "ml" in navigator;
-const SOURCE_KEY = "webnn-playground:evolution:source";
-
-interface EvoState {
-  template: string;
-  source: string;
-  hidden: string;
-  activation: ActivationFunction;
-  config: NeuroevolutionConfig;
-  envParams: Record<string, number>;
-  backend: InferenceBackend;
-  view: "population" | "code";
-  set(patch: Partial<Omit<EvoState, "set">>): void;
-}
-
-const savedSource = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(SOURCE_KEY) ?? "null") as { template: string; source?: string } | null;
-  } catch {
-    return null;
-  }
-})();
-const initialTemplate = PLAYGROUND_TEMPLATES.find((t) => t.id === (savedSource?.template ?? "snake")) ?? PLAYGROUND_TEMPLATES[1];
-
-const useEvo = create<EvoState>((set) => ({
-  template: initialTemplate.id,
-  source: savedSource?.source ?? initialTemplate.source,
-  hidden: "16",
-  activation: "tanh",
-  config: {
-    ...DEFAULT_NEUROEVOLUTION_CONFIG,
-    populationSize: 48,
-    generations: 60,
-    eliteCount: 4,
-    mutationRate: 0.15,
-    mutationScale: 0.4,
-    maxConcurrentEvaluations: Math.max(1, Math.min(8, Math.floor((navigator.hardwareConcurrency || 4) / 2))),
-  },
-  envParams: Object.fromEntries(initialTemplate.parameters.map((p) => [p.key, Number(p.default)])),
-  backend: "javascript",
-  view: "population",
-  set: (patch) =>
-    set((s) => {
-      const next = { ...s, ...patch };
-      if (patch.source !== undefined || patch.template !== undefined) {
-        // Persist only edited code, so unedited templates pick up upstream improvements.
-        const pristine = PLAYGROUND_TEMPLATES.find((t) => t.id === next.template)?.source === next.source;
-        if (pristine) localStorage.setItem(SOURCE_KEY, JSON.stringify({ template: next.template }));
-        else localStorage.setItem(SOURCE_KEY, JSON.stringify({ template: next.template, source: next.source }));
-      }
-      return patch;
-    }),
-}));
-
-/** Read input/output sizes from the source's `playgroundDefinition`, falling back to the template. */
-function dimensionsOf(source: string, templateId: string): { inputSize: number; outputSize: number } {
-  const t = PLAYGROUND_TEMPLATES.find((x) => x.id === templateId)!;
-  const inputSize = Number(/inputSize\s*:\s*(\d+)/.exec(source)?.[1] ?? t.inputSize);
-  const outputSize = Number(/outputSize\s*:\s*(\d+)/.exec(source)?.[1] ?? t.outputSize);
-  return { inputSize, outputSize };
-}
+const CodeEditor = lazy(() => import("../../ui/CodeEditor"));
 
 /* ------------------------------------------------------------------ */
 
@@ -145,6 +84,9 @@ export default function Evolution() {
   const s = useEvo();
   const t = PLAYGROUND_TEMPLATES.find((x) => x.id === s.template)!;
   const dims = useMemo(() => dimensionsOf(s.source, s.template), [s.source, s.template]);
+  useEffect(() => useEvoProgress.setState({ template: s.template }), [s.template]);
+  const seedFits = !!s.seed && fits(s.seed.network, dims);
+  const networkShape = seedFits ? shapeOf(s.seed!.network) : `${dims.inputSize}→${[...HIDDEN_PRESETS[s.hidden], dims.outputSize].join("→")}`;
   const [running, setRunning] = useState(false);
   const [, force] = useState(0);
   const run = useRef<Run>({ history: [], generation: 0, evaluated: 0, best: null, views: new Map(), fitness: new Map(), error: null });
@@ -182,14 +124,17 @@ export default function Evolution() {
     const controller = new AbortController();
     abort.current = controller;
     run.current = { history: [], generation: 0, evaluated: 0, best: null, views: new Map(), fitness: new Map(), error: null };
+    useEvoProgress.setState({ generation: 0, best: -Infinity });
     setRunning(true);
     try {
-      const initial = createMLP({
-        name: `${t.name} agent`,
-        inputSize: dims.inputSize,
-        layers: [...HIDDEN_PRESETS[s.hidden].map((units) => ({ units, activation: s.activation })), { units: dims.outputSize, activation: "linear" as const }],
-        random: createSeededRandom(s.config.seed),
-      });
+      const initial = seedFits
+        ? s.seed!.network
+        : createMLP({
+            name: `${t.name} agent`,
+            inputSize: dims.inputSize,
+            layers: [...HIDDEN_PRESETS[s.hidden].map((units) => ({ units, activation: s.activation })), { units: dims.outputSize, activation: "linear" as const }],
+            random: createSeededRandom(s.config.seed),
+          });
       await runNeuroevolution({
         initialNetwork: initial,
         environmentSource: s.source,
@@ -210,6 +155,7 @@ export default function Evolution() {
         },
         onGeneration: (summary) => {
           run.current.history = [...run.current.history, summary];
+          useEvoProgress.setState({ generation: run.current.history.length, best: run.current.best?.fitness ?? -Infinity });
         },
       });
     } catch (error) {
@@ -231,6 +177,7 @@ export default function Evolution() {
     const controller = new AbortController();
     replayAbort.current = controller;
     setReplaying(true);
+    useEvoProgress.setState((p) => ({ replays: p.replays + 1 }));
     try {
       await runPlaygroundSession({
         source: s.source,
@@ -284,7 +231,7 @@ export default function Evolution() {
     />
   );
   const playButton = (
-    <button className={`play-btn ${running ? "running" : ""}`} onClick={() => (running ? stop() : void start())} {...tipProps(<TipLabel label={running ? "Stop" : "Evolve"} keys="space" />)}>
+    <button className={`play-btn ${running ? "running" : ""}`} data-tour="evo-play" onClick={() => (running ? stop() : void start())} {...tipProps(<TipLabel label={running ? "Stop" : "Evolve"} keys="space" />)}>
       {running ? <Square size={16} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
     </button>
   );
@@ -292,14 +239,30 @@ export default function Evolution() {
     <aside className="evo-side">
       <Panel title="Agent network">
         <div className="stack">
-          <div className="field">
-            <span className="field-label">Hidden layers</span>
-            <Segmented value={s.hidden} onChange={(v) => s.set({ hidden: v })} options={HIDDEN_ORDER.map((k) => ({ value: k, label: k === "none" ? "—" : k }))} />
-          </div>
-          <Select label="Activation" value={s.activation} onChange={(v) => s.set({ activation: v })} options={(["tanh", "relu", "sigmoid", "linear"] as const).map((a) => ({ value: a, label: a }))} />
+          {seedFits ? (
+            <div className="seed-chip">
+              <Library size={14} />
+              <span>
+                Starting from <b>{s.seed!.name}</b>
+                <span className="mono muted">{networkShape}</span>
+              </span>
+              <button className="icon-btn sm" onClick={() => s.set({ seed: null })} aria-label="Start from random weights" {...tipProps("Start from random weights")}>
+                <X size={13} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="field">
+                <span className="field-label">Hidden layers</span>
+                <Segmented value={s.hidden} onChange={(v) => s.set({ hidden: v })} options={HIDDEN_ORDER.map((k) => ({ value: k, label: k === "none" ? "—" : k }))} />
+              </div>
+              <Select label="Activation" value={s.activation} onChange={(v) => s.set({ activation: v })} options={(["tanh", "relu", "sigmoid", "linear"] as const).map((a) => ({ value: a, label: a }))} />
+            </>
+          )}
+          <SeedPicker inputs={dims.inputSize} outputs={dims.outputSize} current={seedFits ? s.seed!.id : null} onPick={(seed) => s.set({ seed })} />
         </div>
       </Panel>
-      <Panel title="Evolution">
+      <Panel title="Evolution" tour="evo-settings">
         <div className="stack">
           <Slider label="Population" value={s.config.populationSize} min={4} max={96} step={4} onChange={(v) => setConfig({ populationSize: Math.round(v), eliteCount: Math.min(s.config.eliteCount, Math.round(v) - 1) })} format={(v) => String(Math.round(v))} />
           <Slider label="Generations" value={s.config.generations} min={1} max={300} step={1} onChange={(v) => setConfig({ generations: Math.round(v) })} format={(v) => String(Math.round(v))} />
@@ -310,7 +273,7 @@ export default function Evolution() {
         </div>
       </Panel>
       {(compact || t.parameters.length > 0) && (
-        <Panel title="Environment">
+        <Panel title="Environment" tour="evo-environment">
           <div className="stack">
             {compact && templateSelect}
             {t.parameters.map((p) => (
@@ -359,7 +322,7 @@ export default function Evolution() {
     </div>
   );
   const population = (
-    <div ref={gridRef} className="pop-grid" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
+    <div ref={gridRef} className="pop-grid" data-tour="evo-population" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
       {Array.from({ length: pop }, (_, i) => {
         const f = r.fitness.get(i);
         const isBest = f !== undefined && r.best?.generation === r.generation && f === r.best.fitness;
@@ -376,19 +339,21 @@ export default function Evolution() {
     </div>
   );
   const fitnessChart = (
-    <Panel title="Fitness per generation" className="evo-chart" bodyClass="fill-body" actions={<Legend items={chart.map((c) => ({ label: c.label, color: c.color, dash: !!c.dash }))} />}>
+    <Panel title="Fitness per generation" tour="evo-fitness" className="evo-chart" bodyClass="fill-body" actions={<Legend items={chart.map((c) => ({ label: c.label, color: c.color, dash: !!c.dash }))} />}>
       <LineChart series={chart} xLabel="generation" />
     </Panel>
   );
   const champion = (
     <Panel
       title="Champion"
+      tour="evo-champion"
       icon={<Trophy size={13} />}
       className="evo-champion"
       bodyClass="evo-champion-body"
       actions={
         r.best ? (
           <span style={{ display: "flex", gap: 4 }}>
+            <SaveButton key={`${r.best.generation}-${r.best.fitness}`} label="Save" tip="Save the champion to your library" make={() => championAsset(r.best!, t.name, t.id, s.source)} />
             <button className="icon-btn sm" onClick={() => downloadNetworkFile(`${t.id}-champion.json`, JSON.stringify(r.best!.network, null, 2), "application/json")} {...tipProps("Download network as JSON")}>
               <Download size={13} />
             </button>
@@ -457,7 +422,7 @@ export default function Evolution() {
         {playButton}
         <Stat label="Generation" value={`${r.history.length}`} sub={`of ${s.config.generations}`} />
         <Stat label="Evaluated" value={r.evaluated} />
-        <div style={{ width: 210 }}>{templateSelect}</div>
+        <div style={{ width: 210 }} data-tour="evo-environment">{templateSelect}</div>
         <div className="spacer" />
         {r.error ? (
           <span className="chip" style={{ color: "var(--bad)", borderColor: "rgba(251,113,133,0.4)", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} {...tipProps(r.error)}>
@@ -467,7 +432,7 @@ export default function Evolution() {
           <div className="lab-metrics">
             <Stat label="Best ever" value={r.best ? formatNumber(r.best.fitness) : "—"} color="var(--good)" />
             <Stat label="Gen mean" value={last ? formatNumber(last.meanFitness) : "—"} />
-            <Stat label="Network" value={`${dims.inputSize}→${[...HIDDEN_PRESETS[s.hidden], dims.outputSize].join("→")}`} />
+            <Stat label="Network" value={networkShape} />
           </div>
         )}
         <Segmented
@@ -485,6 +450,9 @@ export default function Evolution() {
       <section className="panel evo-main">
         {s.view === "code" ? (
           <div className="evo-code">
+            <div className="evo-code-bar">
+              <SaveButton key={s.source.length} label="Save code" tip="Save this environment to your library" make={() => environmentAsset(t.name, s.source, t.id)} />
+            </div>
             <Suspense fallback={null}>
               <CodeEditor value={s.source} onChange={(v) => s.set({ source: v })} />
             </Suspense>

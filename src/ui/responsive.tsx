@@ -50,6 +50,11 @@ const useSectionStore = create<{ open: Record<string, string>; set(page: string,
   set: (page, id) => set((s) => ({ open: { ...s.open, [page]: id } })),
 }));
 
+/** Opens a section of a compact page from outside it (guided lessons). */
+export function openCompactSection(page: string, id: string): void {
+  useSectionStore.getState().set(page, id);
+}
+
 export function useCompactSection(page: string, fallback: string): [string, (id: string) => void] {
   const open = useSectionStore((s) => s.open[page]) ?? fallback;
   const set = useSectionStore((s) => s.set);

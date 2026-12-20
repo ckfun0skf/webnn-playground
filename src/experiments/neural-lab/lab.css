@@ -480,37 +480,6 @@
   margin-right: 4px;
 }
 
-/* Architecture editor (phones) */
-.arch-list {
-  display: grid;
-  gap: 8px;
-}
-
-.arch-row {
-  display: grid;
-  grid-template-columns: 28px auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-
-.arch-name {
-  color: var(--text-3);
-  font-size: 12px;
-}
-
-.arch-units {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-}
-
-.arch-units .mono {
-  min-width: 16px;
-  text-align: center;
-}
-
 /* Phone layout */
 [data-layout="compact"] .lab-network {
   overflow: hidden;

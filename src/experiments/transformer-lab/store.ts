@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { corpora } from "../../data/text";
-import type { FromWorker, ProbeResult, TLConfig, ToWorker } from "./protocol";
+import type { FromWorker, ProbeResult, TLConfig, ToWorker } from "../../training/gpt/protocol";
 
 export const DEFAULT_TL: TLConfig = {
   corpus: "rhymes",
@@ -106,7 +106,7 @@ let lastProbeAt = 0;
 export const client = {
   start() {
     if (worker) return;
-    worker = new Worker(new URL("./trainer.worker.ts", import.meta.url), { type: "module", name: "transformer-trainer" });
+    worker = new Worker(new URL("../../training/gpt/trainer.worker.ts", import.meta.url), { type: "module", name: "transformer-trainer" });
     worker.onmessage = (e: MessageEvent<FromWorker>) => handle(e.data);
     worker.onerror = (e) => useTL.setState({ status: "error", error: e.message || "Worker failed" });
     this.init();

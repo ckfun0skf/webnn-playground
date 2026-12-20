@@ -1,12 +1,27 @@
 import { lazy } from "react";
-import { Dna, Mountain, Network, Sparkles } from "lucide-react";
+import { Dna, Library, Mountain, Network, Sparkles, Wand2 } from "lucide-react";
 import { experiments } from "../app/experiments";
-import { ArenaPreview, EvolutionPreview, LabPreview, TransformerPreview } from "./previews";
+import { ArenaPreview, BuilderPreview, EvolutionPreview, LabPreview, LibraryPreview, TransformerPreview } from "./previews";
+// What each tool can do with saved assets (light: heavy modules load on use).
+import "./model-builder/connections";
+import "./evolution/connections";
 
 /*
  * Experiment plugins. Each entry is lazily loaded, appears in the nav, the home gallery
  * and the command palette. To add one: build a page component and register it here.
  */
+
+experiments.register({
+  id: "builder",
+  label: "Model Builder",
+  shortLabel: "Build",
+  tagline: "Teach a network step by step — from examples, from code, or to write text like a tiny GPT. No AI background needed.",
+  icon: Wand2,
+  accent: "#fbbf24",
+  tags: ["guided", "your data", "CSV", "supervised", "GPT"],
+  component: lazy(() => import("./model-builder/ModelBuilder")),
+  preview: BuilderPreview,
+});
 
 experiments.register({
   id: "lab",
@@ -54,4 +69,16 @@ experiments.register({
   tags: ["genetic algorithm", "Web Workers", "WebNN", "custom environments"],
   component: lazy(() => import("./evolution/Evolution")),
   preview: EvolutionPreview,
+});
+
+experiments.register({
+  id: "library",
+  label: "Library",
+  shortLabel: "Library",
+  tagline: "Everything you make — networks, examples, text and code — ready to plug into another tool.",
+  icon: Library,
+  accent: "#a78bfa",
+  tags: ["save", "connect", "import", "export"],
+  component: lazy(() => import("../library/Library")),
+  preview: LibraryPreview,
 });
