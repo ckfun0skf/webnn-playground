@@ -97,6 +97,7 @@ export async function sessionStart(ctx) {
   let score = 0;
   let steps = 0;
   let stepsSinceApple = 0;
+  let progress = 0;
   const maxStepWithoutApple = Math.max(1, Number(ctx.config.maxStepWithoutApple) || 144);
   let terminal = false;
 
@@ -108,6 +109,9 @@ export async function sessionStart(ctx) {
     const vector = DIRECTIONS[direction];
     const nextHead = { x: snake[0].x + vector.x, y: snake[0].y + vector.y };
     const eating = sameCell(nextHead, food);
+    const before = Math.abs(food.x - snake[0].x) + Math.abs(food.y - snake[0].y);
+    const after = Math.abs(food.x - nextHead.x) + Math.abs(food.y - nextHead.y);
+    progress += after < before ? 1 : -1;
     const bodyToCheck = eating ? snake : snake.slice(0, -1);
     const hitWall = nextHead.x < 0 || nextHead.x >= WIDTH || nextHead.y < 0 || nextHead.y >= HEIGHT;
     const hitBody = bodyToCheck.some((segment) => sameCell(segment, nextHead));
@@ -135,6 +139,9 @@ export async function sessionStart(ctx) {
   }
 
   if (ctx.signal.aborted) return;
-  // Fitness is exactly the number of apples eaten. Survival time never adds points.
-  await ctx.finish({ fitness: score, metrics: { score, steps, stepsSinceApple, terminal } });
+  // Apples dominate fitness. A shaping bonus below one apple rewards net movement toward
+  // the food so early generations, which rarely eat, still have a direction to improve in.
+  // Circling or surviving without approaching food earns nothing.
+  const shaping = 0.9 * Math.max(0, progress) / (Math.max(0, progress) + 10);
+  await ctx.finish({ fitness: score + shaping, metrics: { score, steps, stepsSinceApple, terminal } });
 }

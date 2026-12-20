@@ -28,6 +28,11 @@ export const DEFAULT_NEUROEVOLUTION_CONFIG = {
   maxConcurrentEvaluations: 2,
 } as const;
 
+/** Environment seed shared by every candidate of a generation; replaying with it reproduces a candidate's episode. */
+export function evaluationSeed(baseSeed: number, generation: number): number {
+  return (baseSeed + Math.imul(generation, 0x9e3779b9)) >>> 0;
+}
+
 function validateOptions(options: RunNeuroevolutionOptions): void {
   const { config } = options;
   if (!options.environmentSource.trim()) {
@@ -163,8 +168,7 @@ export async function runNeuroevolution(
         if (candidateIndex >= population.length) return;
         const network = population[candidateIndex];
         const candidateId = `${runId}-g${generation}-c${candidateIndex}`;
-        const baseEnvironmentSeed = Number(options.configForEnvironment?.randomSeed ?? config.environmentSeed);
-        const seed = (baseEnvironmentSeed + Math.imul(generation, 0x9e3779b9)) >>> 0;
+        const seed = evaluationSeed(Number(options.configForEnvironment?.randomSeed ?? config.environmentSeed), generation);
         let evaluation: CandidateEvaluation;
         try {
           const result = await runPlaygroundSession({

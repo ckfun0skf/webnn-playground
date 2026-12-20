@@ -1,237 +1,130 @@
 # Architecture
 
-## 1. Architectural overview
+WebNN Playground is a static, client-only React application. Nothing runs on a server: training, inference and user-authored simulations execute in the browser's main thread or in Web Workers, and state lives in memory, `localStorage` and the URL.
 
-The application is a static, client-side web application deployed to GitHub Pages.
+The design goal is **easy extension**. A neural network is one component among many: the same tensor library powers a 2-D MLP, an optimizer race and a GPT, and every capability is a registered plugin rather than a branch in a switch statement.
 
-```text
-UI / Project Workspace
-  |-- Network Editor (visual + code)
-  |-- Training Studio
-  |-- Playground Studio
-  |-- Network Library
-  |
-Application Services
-  |-- Project & persistence service
-  |-- Network/model service
-  |-- Training orchestration
-  |-- Playground orchestration
-  |
-Execution Layer
-  |-- JavaScript backend (baseline)
-  |-- WebNN backend (optional)
-  |
-Worker Runtime
-  |-- Environment Worker(s)
-  |-- Training/evaluation scheduler
-  |-- Message protocol
+## 1. Layers
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ app/          shell · router · command bus · home gallery   │
+├──────────────────────────────────────────────────────────────┤
+│ experiments/  neural-lab · optimizer-arena · transformer-lab │
+│               · evolution            (lazy-loaded plugins)   │
+├───────────────────────────┬──────────────────────────────────┤
+│ ui/  design system        │ data/  datasets · features ·     │
+│ controls · charts · canvas│        corpora · tokenizers      │
+├───────────────────────────┴──────────────────────────────────┤
+│ core/  registry · tensor (autograd) · nn · optim · loss      │
+│        model + engine (MLP genome, JS/WebNN inference, ONNX) │
+├──────────────────────────────────────────────────────────────┤
+│ playground/ sandboxed environment runtime · training/ GA    │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-The UI must remain separate from long-running computation. Inference, training, and user-authored environment code must not block the main thread.
+Rules:
 
-## 2. Canonical network model
+- `core/` and `data/` never import React, the DOM or anything from `ui/`, `app/` or `experiments/`. They run unchanged in Web Workers and in tests.
+- `ui/` is presentation only: controls, charts and canvas helpers with no knowledge of experiments.
+- An experiment may import anything below it, but never another experiment.
 
-Visual editing, code editing, training, serialization, and execution must share one canonical network representation.
+## 2. Registries
 
-Initial implementation target: a feedforward MLP with explicit input/output dimensions, ordered layers, layer configuration, and parameter tensors (weights and biases). The representation should be versioned and designed for future graph-based architectures.
+`core/registry.ts` defines `Registry<T extends Descriptor>`: a map of plain descriptor objects with `register`, `get`, `has` and `list`. Descriptors carry their own label, formula and hyper-parameter schema, so the UI can render them without special cases.
 
-Do not make the UI graph itself the source of truth. The graph is a view/editor for the canonical model. Likewise, the code editor should edit or generate a validated representation rather than maintaining an unrelated runtime model.
+| Registry | Module | Used by |
+| --- | --- | --- |
+| `activations` | `core/nn/activations.ts` | Neural Lab layer menus, `Activation` module, glyph previews |
+| `initializers` | `core/nn/init.ts` | Neural Lab, `Linear` |
+| `layerTypes` | `core/nn/registry.ts` | `buildModel(spec)` |
+| `optimizers` | `core/optim/index.ts` | Neural Lab, Optimizer Arena (one racer each), Transformer Lab |
+| `schedules` | `core/optim/index.ts` | Transformer Lab |
+| `losses` | `core/loss/index.ts` | Neural Lab (filtered by task) |
+| `datasets2d`, `features` | `data/datasets2d.ts` | Neural Lab dataset tiles and input nodes |
+| `corpora`, `tokenizers` | `data/text.ts` | Transformer Lab |
+| `surfaces` | `experiments/optimizer-arena/functions.ts` | Optimizer Arena |
+| `experiments` | `app/experiments.ts` | navigation, home gallery, command palette |
 
-The model layer must separate:
-- Architecture/configuration.
-- Trainable parameters.
-- Runtime/backend-specific compiled artifacts.
-- Training metadata and checkpoints.
+`HyperSchema` (`{ kind: "number", min, max, log?, … } | { kind: "boolean", … }`) describes tunable parameters. `HyperControls` in `ui/controls.tsx` turns a schema into sliders and toggles, so a new optimizer's β or ε gets controls without any UI code.
 
-## 2.1 Initial MLP schema and JavaScript execution
+## 3. Tensor and autograd (`core/tensor`)
 
-The first canonical model version is a sequential MLP:
+- `Tensor` holds a row-major `Float32Array`, a shape and an optional gradient. Ops record their parents and a backward closure; `tensor.backward()` topologically sorts the graph, accumulates gradients and then frees the graph.
+- Ops: element-wise arithmetic with broadcasting, unary math, `matmul` (2-D and batched), `reshape`, `permute`, `transpose`, reductions, `softmax`, fused `crossEntropy` (optional label smoothing), `embedding`, `layerNorm`, `dropout`, `causalMask` and the regression losses.
+- `noGrad(fn)` runs inference without building a graph. `createRng(seed)` gives reproducible initialization and sampling.
+- `ops.test.ts` checks every op's and every registered activation's gradient against finite differences, trains XOR with every optimizer, and makes a tiny GPT memorize a sequence. Any new op should add a gradient check there.
 
-- `schemaVersion`: versioned model format (currently `1`).
-- `kind`: `mlp`.
-- `inputSize`: required input vector length.
-- `layers`: ordered dense layers. Each layer stores its stable ID, unit count, activation, a weight matrix (one row per output unit), and one bias per output unit.
+## 4. Neural networks (`core/nn`)
 
-The initial activation set is `linear`, `relu`, `tanh`, `sigmoid`, and `softmax`. Parameter editing produces a new immutable network object and validates matrix dimensions and finite values.
+- `Module` registers parameters and child modules, and provides `parameters()`, `namedParameters()`, `train()`/`eval()`, `zeroGrad()`, `parameterCount()` and `stateDict()`/`loadStateDict()`.
+- Layers: `Linear`, `Activation`, `Dropout`, `LayerNorm`, `Embedding`, `Sequential` (with per-layer activation tracing for visualization).
+- `buildModel(spec)` turns a JSON `ModelSpec` (`{ inputSize, layers: [{ type: "dense", units }, { type: "activation", fn }, …] }`) into a `Sequential` through `layerTypes`.
+- `transformer.ts`: `CausalSelfAttention` (can capture attention maps), pre-LN `TransformerBlock` with a GELU MLP, and `GPT` (token + position embeddings, blocks, final LayerNorm, LM head).
 
-The JavaScript backend exposes `compileMLP(network)`, which validates and snapshots the model once, then returns a predictor function for repeated inference. This is the baseline semantic reference for future training algorithms and the optional WebNN adapter. A predictor rejects wrong-sized or non-finite input vectors.
+The neuroevolution experiment uses the separate, serializable MLP "genome" in `core/model` (schema-validated JSON, ONNX import/export) and `core/engine` (compiled JavaScript forward pass, optional WebNN graph). That format is designed for exchanging networks; the autograd modules are designed for training.
 
-## 3. Execution backends
+## 5. Experiments
 
-### JavaScript backend
-- Required baseline backend.
-- Runs in browser-managed computation workers where practical.
-- Defines reference semantics for supported operations.
-- Used for broad compatibility and correctness comparisons.
+An experiment is a folder in `src/experiments/` plus one `experiments.register({...})` call in `experiments/index.ts`:
 
-### WebNN backend
-- Used for supported MLP inference when the browser exposes WebNN in the dedicated environment Worker.
-- Build one compiled graph per candidate session and reuse its input/output tensors for repeated predictions; destroy tensors, graph, and context when the session ends.
-- Request accelerated execution with a low-power preference to encourage efficient ML hardware. The browser/OS chooses the actual device.
-- Do not claim that an NPU is active: the current standard does not expose a reliable device identity or a way to force a specific NPU. The UI describes this as an acceleration request, not confirmed NPU execution.
-- Fall back to the JavaScript reference backend when WebNN is missing or graph compilation fails.
-- Do not assume WebNN is available merely because the page is hosted over HTTPS.
-- Backend comparison must use equivalent inputs and model parameters and report timing methodology.
-
-The network API must not depend directly on WebNN objects. Backend adapters translate the canonical model/operation representation into backend execution.
-
-## 4. Generic Playground contract
-
-A custom Playground is JavaScript source code that describes a simulation. It is not a game schema and does not require a visual environment builder.
-
-The engine owns candidate networks, session identity, lifecycle, cancellation, timeouts, fitness collection, and population scheduling. Environment code owns domain-specific simulation state and rules.
-
-### 4.1 Environment module
-
-The initial contract is implemented in `src/playground/api` and `src/playground/runtime`. A custom environment is an ES module that exports `sessionStart(ctx)`; it may also export `sessionEnd(ctx, result)` for successful-session cleanup.
-
-```js
-export async function sessionStart(ctx) {
-  let state = createInitialState(ctx.random);
-
-  while (!isTerminal(state) && !ctx.signal.aborted) {
-    const observation = observe(state);
-    const action = await ctx.network.predict(observation);
-    state = transition(state, action);
-
-    ctx.report({ score: state.score, steps: state.steps });
-
-    if (isTerminal(state)) {
-      await ctx.finish({
-        fitness: calculateFitness(state),
-        metrics: { score: state.score, steps: state.steps }
-      });
-      return;
-    }
-
-    await ctx.yield();
-  }
-}
-
-export async function sessionEnd(ctx, result) {
-  // Optional cleanup after a successfully completed session.
-}
+```ts
+experiments.register({
+  id: "my-experiment",                 // route: #/my-experiment
+  label: "My Experiment",
+  tagline: "One line for the home gallery.",
+  icon: SomeLucideIcon,
+  accent: "#a3e635",
+  tags: ["tag"],
+  component: lazy(() => import("./my-experiment/MyExperiment")),
+  preview: MyPreview,                   // optional animated card preview
+});
 ```
 
-The environment owns its simulation and fitness calculation. The host owns the candidate network, session lifecycle, inference execution, and result collection. The environment must return after calling `finish`.
+Each experiment follows the same conventions:
 
-### 4.2 Context API
+- **State** lives in a zustand store owned by the experiment. Hot loops (training steps, simulations) live outside React in a plain object or a Worker, and the UI subscribes at frame rate.
+- **Heavy work** stays off the main thread when it would block input: the Transformer Lab trains in `trainer.worker.ts` behind a typed message protocol (`protocol.ts`); environment sessions run in `playground/runtime/environment.worker.ts`. The Neural Lab trains on the main thread within a per-frame time budget, because its models are tiny and every frame is visualized.
+- **Commands**: register actions with `useCommands(source, [{ id, label, group, icon, keys, run, enabled }])`. They appear in the ⌘K palette and get their keyboard shortcut automatically. Set `enabled: false` rather than showing a command that cannot run.
+- **UI only offers what works.** Hide controls the current context cannot use (the WebNN backend selector only appears when `navigator.ml` exists), disable buttons with a tooltip saying why, and never add placeholders for features that do not exist yet.
+- **Reuse the design system**: `Panel`, `Slider` (linear or log), `Select` (with previews), `Segmented`, `Toggle`, `HyperControls`, `Stat`, `LineChart`/`Legend`, `useSize` and `setupCanvas` for HiDPI canvases, and the color maps in `ui/canvas.ts`. Tooltips go through `tipProps(content)`.
 
-The environment context should expose only narrow, documented capabilities:
+### Current experiments
 
-| API | Purpose |
-|---|---|
-| `ctx.network.predict(input)` | Run inference using the current candidate network |
-| `ctx.finish({ fitness, metrics })` | Signal that the session is complete and submit its result |
-| `ctx.report(metrics)` | Publish optional progress metrics |
-| `ctx.render(view)` | Publish a structured-clone-compatible visualization snapshot |
-| `ctx.random()` | Seeded pseudo-random value for reproducible runs |
-| `ctx.yield()` | Yield control so the scheduler/UI can process messages |
-| `ctx.signal` | AbortSignal-like cancellation indicator |
-| `ctx.session` | Read-only session metadata (generation, candidate index, seed, session ID) |
-| `ctx.config` | User-defined environment configuration |
+| Folder | Core pieces |
+| --- | --- |
+| `neural-lab/` | `engine.ts` (`LabSession`: model from the layer registry, ablation masks, regularization, gradient and update-ratio statistics, decision-grid traces), `runtime.ts` (frame loop), `store.ts` (config, URL sharing, run archive), views for the network, output, inspector and side panel |
+| `optimizer-arena/` | `functions.ts` (surfaces written once over an `Alg<V>` interface, evaluated with plain numbers for rendering and with tensors for gradients), `race.ts` (racers wrapping real registered optimizers), `Surface3D.tsx` (three.js via react-three-fiber), `Contour.tsx` (d3-contour) |
+| `transformer-lab/` | `trainer.worker.ts` (GPT + AdamW, gradient clipping, schedules, validation, sampling, attention and embedding probes), `store.ts` (worker client), `TransformerLab.tsx` |
+| `evolution/` | `Evolution.tsx` (population grid, fitness chart, champion replay and export), `EnvironmentView.tsx` (renders `ctx.render` views), `CodeEditor.tsx` (lazy CodeMirror) |
 
-Fitness must be a finite number. Metrics should be structured clone-compatible data with size limits. The engine, not the environment, decides selection and reproduction.
+## 6. Playground runtime and neuroevolution
 
-### 4.3 Lifecycle semantics
+User-authored environments run in a dedicated Worker per evaluation (`playground/runtime`). The environment owns the simulation and calls `ctx.network.predict(inputs)`, `ctx.render(view)`, `ctx.report(metrics)`, `ctx.step()` and `ctx.finish({ fitness })`. The engine (`training/neuroevolution`) owns the population: tournament selection, elitism, uniform crossover, Gaussian mutation, and bounded concurrent evaluation.
 
-For each candidate evaluation:
+All candidates in a generation share one environment seed, `evaluationSeed(base, generation)`, so they are compared under identical conditions, and replaying a candidate with its seed reproduces its episode exactly.
 
-1. The scheduler creates an isolated session and binds the candidate network.
-2. The runtime calls `sessionStart(ctx)`.
-3. Environment code initializes state and runs its simulation.
-4. The environment calls `ctx.network.predict(input)` whenever it needs an action/output.
-5. The environment awaits `ctx.finish({ fitness, metrics })` exactly once when terminal.
-6. The engine records the evaluation result and invokes optional `sessionEnd(ctx, result)`.
-7. The scheduler disposes the session and proceeds according to the configured concurrency policy.
+The full environment contract is in [PLAYGROUND_API.md](PLAYGROUND_API.md). Environments must never implement population management; if an environment needs a special engine path, the abstraction is wrong.
 
-Failure paths:
-- If `sessionStart` throws, mark the evaluation failed and record the error.
-- If the environment returns without calling `finish`, mark it as incomplete unless the API explicitly defines a return-value completion mode.
-- If a session exceeds its time/step budget, cancel it and record a timeout.
-- If `finish` is called more than once, reject subsequent calls and report a contract error.
-- Cancellation sends an abort signal to the Worker. Environments should observe `ctx.signal` and release their own resources in `finally` blocks; the host terminates the Worker if it does not cooperate.
+## 7. Extension recipes
 
-### 4.4 Runtime isolation and trust
+| To add… | Do this |
+| --- | --- |
+| an activation | `activations.register({ id, label, formula, f, df })`. `df(x, y)` receives input and output. `ops.test.ts` gradient-checks every registered activation automatically. |
+| an optimizer | `optimizers.register({ id, label, color, update, hyper, create })`. `create(params, hyper)` returns `{ lr, step(), zeroGrad() }`. Registered inside `core/optim/index.ts`, the `elementwise` helper covers per-element update rules. The optimizer appears in the Neural Lab, the Arena and anywhere else optimizers are listed. |
+| a learning-rate schedule | `schedules.register({ id, label, factor: (step, total) => multiplier })` |
+| a loss | `losses.register({ id, label, task, formula, compute: (pred, targets) => Tensor })` |
+| a 2-D dataset | `datasets2d.register({ id, label, task, classes, generate: (n, noise, rng) => Point[] })` in the domain ±6 |
+| an input feature | `features.register({ id, label, f: (x, y) => number })` |
+| a loss landscape | `surfaces.register({ id, label, formula, domain, start, minima, lr, f: (A, x, y) => … })`. Write `f` with the `A` operations only and it works for both rendering and autograd. |
+| a text corpus | `corpora.register({ id, label, hint, probe, generate: () => string })` |
+| a layer type | `layerTypes.register({ id, label, build: (spec, inFeatures, ctx) => ({ module, outFeatures }) })`, then use it in a `ModelSpec` |
+| a tensor op | Implement forward and backward with `makeResult` in `core/tensor/ops.ts` and add a finite-difference test. |
+| an environment | Add a `*.environment.js` under `playground/examples` and list it in `playground/templates.ts`. |
+| an experiment | Create a folder and register it (section 5). |
 
-User code must execute outside the main UI thread. The initial runtime should use dedicated Web Workers and a message protocol with explicit request IDs for reports, finish acknowledgement, and cancellation. Network inference runs inside the environment Worker so repeated predictions do not block the UI thread.
+## 8. Deployment
 
-Worker isolation protects UI responsiveness and limits accidental access to application state. It is not a complete security sandbox for hostile JavaScript. Do not market arbitrary user code as safely sandboxed. Before enabling execution of code from untrusted users or shared public environments, evaluate stronger isolation (for example, a separately-originated sandboxed frame with a restrictive policy) and document remaining risks.
-
-No direct DOM access, application storage access, or unrestricted application object references should be exposed through the context API. Network access should be disabled by policy where a stronger isolation boundary is used; a Worker alone does not reliably prevent all network requests.
-
-## 5. Neuroevolution engine
-
-The neuroevolution engine is independent of any particular environment.
-
-A Neural Network, a Playground, and a Training Run are separate persisted resources:
-- A Neural Network stores architecture and parameters and can be reused by multiple Playgrounds.
-- A Playground stores its source, versioned definition, input/output dimensions, and typed user parameters.
-- A Training Run stores immutable snapshots of its Playground source, initial/best networks, evolution settings, environment parameters, seeds, and results.
-
-Training selects a Playground first, then only offers networks whose input and output dimensions match the Playground definition. A completed best candidate can be saved as a new Neural Network without overwriting the source network.
-
-Responsibilities:
-- Initialize a population of candidate parameter sets compatible with one architecture.
-- Evaluate each candidate by invoking the Playground session contract.
-- Collect fitness and optional metrics.
-- Apply selection, elitism, crossover, and mutation according to configuration.
-- Track generation statistics and best-so-far candidates.
-- Support pause, resume, stop, and cancellation.
-- Retain selected checkpoints/candidates for saving to the Network Library.
-
-The environment must not implement population management, mutation, selection, or generation progression.
-
-Evaluation concurrency must be configurable and bounded by the device's available resources (default: two simultaneous candidates). Each candidate runs in its own Worker; population visualization may show a large grid, while the UI should batch/coalesce render updates to avoid excessive main-thread work. Do not retain every evaluated candidate network or all historical replay frames: keep current-generation replays plus only the best-so-far replay. The evolution seed controls selection and mutation; a separate shared environment seed ensures candidates in the same comparison cohort see identical random conditions. Playground code should use the step-budget API to guarantee termination.
-
-## 6. Supervised learning
-
-Supervised training is a separate training algorithm that consumes a dataset and the canonical network model. It should share parameter storage, backend abstractions, metrics, checkpointing, and Network Library integration with neuroevolution.
-
-Initial supervised scope is MLP backpropagation with a small set of loss functions and optimizers. The exact operator/optimizer matrix will be decided during implementation planning.
-
-## 7. Persistence and project format
-
-All project data must be locally persistable without a server.
-
-- IndexedDB for projects, versioned Playgrounds, training runs, datasets, and saved networks.
-- Versioned JSON for portable network/environment definitions.
-- Project export/import should use a versioned bundle format.
-- Runtime-only resources (Worker instances, WebNN contexts, compiled artifacts) must never be serialized.
-- Saved network records should include architecture, parameters, model schema version, and optional training metadata.
-
-## 8. Web application and GitHub Pages
-
-- Build output must be static and deployable under a repository subpath.
-- All asset paths and router behavior must support the GitHub Pages base path.
-- No server-side routes or runtime API endpoints may be required.
-- GitHub Actions should build and deploy the static site.
-- The app should show browser capability information, including WebNN availability and selected backend.
-
-## 9. Proposed source boundaries
-
-These are conceptual boundaries; final folders may change as implementation begins.
-
-- `core/model`: canonical model schema, validation, serialization.
-- `core/engine`: graph/model execution contracts and tensor utilities.
-- `backends/javascript`: baseline implementation.
-- `backends/webnn`: optional WebNN adapter.
-- `training/supervised`: supervised algorithms.
-- `training/neuroevolution`: population/evolution algorithms.
-- `playground/api`: environment contract and context types.
-- `playground/runtime`: Worker protocol, scheduler, lifecycle.
-- `playground/examples/snake`: first built-in environment, implemented through the public API.
-- `storage`: IndexedDB and import/export.
-- `ui`: editor, workspace, training, playground, and library screens.
-
-## 10. Architectural proof
-
-Before building the full UI, prove the generic contract with a minimal non-visual environment and Snake:
-
-1. A tiny environment calls network inference multiple times.
-2. It calls finish with fitness and metrics.
-3. The engine evaluates more than one candidate and records results.
-4. Snake uses exactly the same public contract.
-5. A selected candidate is serialized, reloaded, and run in standalone inference mode.
-
-If Snake needs a special engine path, the abstraction is wrong and should be revised.
+- Vite builds static assets with `base: "/webnn-playground/"`. Routing is hash-based (`#/lab`), so GitHub Pages needs no rewrites.
+- Each experiment is its own lazy chunk; three.js and CodeMirror load only with the views that use them.
+- `.github/workflows/ci.yml` runs tests and the build on pull requests to `main`; `deploy.yml` builds and publishes `dist/` to GitHub Pages on pushes to `main`.

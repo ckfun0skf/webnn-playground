@@ -1,0 +1,189 @@
+.evo {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr) minmax(280px, 26vw);
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "tool tool tool"
+    "side main champ"
+    "side main chart";
+  gap: 10px;
+  padding: 10px;
+  height: 100%;
+}
+
+.evo-toolbar {
+  grid-area: tool;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 8px 14px;
+}
+
+.evo-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  min-height: 0;
+}
+
+.evo-side > .panel {
+  flex: none;
+}
+
+.evo-main {
+  grid-area: main;
+  overflow: hidden;
+}
+
+.evo-code {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.evo-code .cm-editor,
+.evo-code .cm-theme-dark {
+  height: 100%;
+}
+
+.evo-code .cm-editor {
+  background: #0b0e16;
+  font-size: 12.5px;
+}
+
+.evo-code .cm-gutters {
+  background: #0b0e16;
+  border-right: 1px solid var(--line);
+}
+
+.pop-grid {
+  position: absolute;
+  inset: 0;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  overflow: auto;
+}
+
+.pop-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0e16;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: box-shadow 0.2s, opacity 0.3s;
+}
+
+.pop-cell.done {
+  opacity: 0.55;
+}
+
+.pop-cell.best {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--good), 0 0 24px -6px var(--good);
+}
+
+.pop-label {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.pop-label b {
+  color: var(--good);
+}
+
+.evo-chart {
+  grid-area: chart;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.evo-champion {
+  grid-area: champ;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.evo-champion-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.champion-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.champion-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.champion-view {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.mlp-graph {
+  width: 100%;
+  height: 100%;
+  min-height: 60px;
+}
+
+.env-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.env-canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+.env-labels {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--text-2);
+  padding: 4px;
+}
+
+.env-json {
+  margin: 0;
+  padding: 8px;
+  font-size: 10px;
+  color: var(--text-2);
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.env-metrics {
+  padding: 10px;
+  gap: 4px;
+  font-size: 12px;
+}

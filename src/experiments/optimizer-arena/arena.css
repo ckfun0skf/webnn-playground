@@ -1,0 +1,182 @@
+.arena {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) 210px;
+  grid-template-areas:
+    "tool tool"
+    "side views"
+    "side chart";
+  gap: 10px;
+  padding: 10px;
+  height: 100%;
+}
+
+.arena-toolbar {
+  grid-area: tool;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 8px 14px;
+}
+
+.arena-formula {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  font-size: 11.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  text-shadow: 0 1px 8px #000, 0 0 2px #000;
+}
+
+.arena-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.arena-side-body {
+  overflow: auto;
+  padding: 8px;
+  min-height: 0;
+}
+
+.arena-views {
+  grid-area: views;
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+}
+
+.arena-views.view-split {
+  grid-template-columns: 1fr 1fr;
+}
+
+.arena-view {
+  position: relative;
+  overflow: hidden;
+  background: #080b12;
+}
+
+.view-hint {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  font-size: 11px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.contour {
+  position: absolute;
+  inset: 0;
+}
+
+.arena-chart {
+  grid-area: chart;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.arena-chart-body {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 12px;
+}
+
+.racers {
+  display: grid;
+  gap: 6px;
+}
+
+.racer {
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: rgba(6, 8, 13, 0.4);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.racer.on {
+  border-color: color-mix(in srgb, var(--racer) 45%, transparent);
+  background: color-mix(in srgb, var(--racer) 6%, rgba(6, 8, 13, 0.5));
+}
+
+.racer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+}
+
+.racer-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1.5px solid var(--racer);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.racer-check span {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--racer);
+  transform: scale(0);
+  transition: transform 0.15s;
+}
+
+.racer.on .racer-check span {
+  transform: scale(1);
+  box-shadow: 0 0 10px var(--racer);
+}
+
+.racer-name {
+  display: grid;
+  min-width: 0;
+}
+
+.racer-name small {
+  color: var(--text-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.racer:not(.on) .racer-name b {
+  color: var(--text-2);
+  font-weight: 520;
+}
+
+.racer-value {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.racer-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 10px 10px;
+}
+
+.racer-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.racer-more:hover {
+  color: var(--text-2);
+}

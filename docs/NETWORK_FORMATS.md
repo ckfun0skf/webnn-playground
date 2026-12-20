@@ -1,12 +1,12 @@
 # Network Import and Export
 
-The Network Library supports two interchange formats.
+The serializable MLP format in `core/model` supports two interchange formats, implemented in `core/model/io.ts`. In the app, the Neuroevolution champion can be downloaded in either format.
 
 ## Native JSON
 
 Native JSON is the full-fidelity WebNN Playground format. It serializes the complete MLPNetwork representation, including schema version, network and layer IDs, activation functions, bias settings, weights, biases, and metadata.
 
-Import validates the model against the current native schema. Imported networks receive new network and layer IDs so an import never overwrites an existing library entry; all model architecture, parameters, and metadata are retained.
+Import validates the model against the current native schema. Imported networks receive new network and layer IDs, so an import never collides with an existing network; all model architecture, parameters, and metadata are retained.
 
 ## ONNX
 
