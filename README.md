@@ -1,60 +1,65 @@
 # WebNN Playground
 
-A browser-based environment for building, running, training, and experimenting with neural networks.
+An interactive lab for learning and researching neural networks, running entirely in the browser. It ships as a static site on GitHub Pages: training, inference and simulations all happen client-side, on the main thread or in Web Workers.
 
-The project is designed to run as a static site on GitHub Pages. All computation happens in the browser: a JavaScript execution backend provides broad compatibility, while WebNN is an optional backend for supported operations and browsers.
+## Experiments
 
-## Product direction
+| Experiment | What you can do |
+| --- | --- |
+| **Neural Lab** | Build an MLP on 2-D datasets and train it live. Every neuron shows its own decision map, and edges show weights and gradients as you hover. Click a neuron to ablate it. Paint your own data. Inspect loss, gradient norms, update ratios, weight histograms over time, dead or saturated units, and compare archived runs. Configurations are shareable by URL. |
+| **Optimizer Arena** | Race SGD, Momentum, Nesterov, Adagrad, RMSProp, Adam, AdamW and Lion across classic loss landscapes (Rosenbrock, Himmelblau, Rastrigin, Ackley, …) in synchronized 3-D and contour views. Click to move the start point, tune each optimizer, and add gradient noise. |
+| **Transformer Lab** | Train a small GPT (causal self-attention, pre-LN blocks, AdamW, warmup-cosine) in a Web Worker, on built-in corpora or your own text. Watch live samples and the train/val curves, and explore every attention head, next-token probabilities and the embedding space. |
+| **Neuroevolution** | Evolve agents for a JavaScript environment you can edit (Snake ships built-in). Watch the whole population play live, follow the fitness curves, replay the champion, and export it as JSON or ONNX. Optional WebNN inference where the browser supports it. |
 
-WebNN Playground is an experimentation platform, not just a neural-network visualizer or a collection of demos.
+The command palette (`Ctrl/⌘ K`) lists every action and its keyboard shortcut.
 
-- Build neural networks with a visual editor and a code editor.
-- Run inference and inspect network behavior.
-- Train networks with supervised learning and neuroevolution.
-- Create generic simulation environments in user-authored JavaScript.
-- Use trained networks inside those environments, save selected networks, and run them again.
-- Compare JavaScript and WebNN execution where supported.
+## Run locally
 
-## Generic Playground
+```bash
+npm install
+npm run dev        # http://localhost:5173/webnn-playground/
+npm test           # unit tests (autograd gradient checks, optimizers, GPT, runtime, genetics)
+npm run build      # type-check and build the static site into dist/
+```
 
-A Playground is a user-authored JavaScript environment. It is not restricted to games or visual board editors.
+Pushing to `main` deploys to GitHub Pages through `.github/workflows`.
 
-For neuroevolution, the framework owns the population and evaluation lifecycle. Environment code defines how a session starts, how the simulation runs, how it invokes the current network, and when/how it reports the session's fitness.
+## Architecture in one minute
 
-The intended lifecycle is:
+```
+src/
+  core/        framework-free ML library: tensor + autograd, nn modules, optimizers, losses
+  data/        dataset, feature, corpus and tokenizer registries
+  ui/          design system: theme, controls, charts, canvas helpers
+  app/         shell: experiment registry, router, command bus, palette, home gallery
+  experiments/ one folder per experiment plugin
+  playground/  sandboxed environment runtime (Web Worker) for user-authored simulations
+  training/    neuroevolution engine
+```
 
-1. The engine starts an evaluation session for one candidate network.
-2. The environment initializes its session state.
-3. The environment requests network inference as often as needed.
-4. The environment ends the session and reports fitness plus optional metrics.
-5. The engine records the result and continues with the population/generation.
+Everything extensible is a **registry of plain descriptors** (`core/registry.ts`). Registering an activation, optimizer, LR schedule, loss, dataset, input feature, loss surface, corpus, tokenizer, layer type or whole experiment makes it appear everywhere it applies. Each one gets UI controls generated from its hyper-parameter schema, so no switch statements need editing. For example:
 
-See [Playground API](docs/PLAYGROUND_API.md) for the environment contract and [Architecture](docs/ARCHITECTURE.md) for runtime boundaries.
+```ts
+import { optimizers } from "./core/optim";
 
-## Current core APIs
+optimizers.register({
+  id: "signsgd",
+  label: "signSGD",
+  color: "#facc15",
+  update: "θ ← θ − η·sign(∇)",
+  hyper: { lr: { kind: "number", label: "Learning rate", default: 0.01, min: 1e-5, max: 1, log: true } },
+  create: (params, h) => { /* return { lr, step, zeroGrad } */ },
+});
+```
 
-- `createMLP(options)`: create a validated MLP with initialized parameters.
-- `updateLayerParameters(network, layerId, update)`: immutably update layer weights, biases, or activation.
-- `appendDenseLayer(network, units)`, `resizeLayerUnits(network, layerId, units)`, and `removeLastDenseLayer(network)`: edit MLP architecture while preserving valid tensor shapes.
-- `validateNetwork(network)`: inspect schema and parameter-shape errors.
-- `compileMLP(network)`: compile a reusable JavaScript forward-pass predictor.
-- `runPlaygroundSession(options)`: execute a user-authored environment in a Worker with network inference, progress reporting, visualization events, fitness collection, cancellation, and timeout handling.
-- `runNeuroevolution(options)`: evaluate populations and evolve candidate MLPs through the generic Playground contract.
-- `saveNetwork(network)` / `listSavedNetworks()` / `deleteSavedNetwork(id)`: persist saved models in browser IndexedDB.
+That optimizer immediately shows up in the Neural Lab and as a racer in the Optimizer Arena.
 
-The Network workspace includes an editable MLP graph with layer/node resizing, layer creation/removal, editable weights/biases/activation functions, and forward inference. The Playground workspace includes a JavaScript environment editor wired to the Worker session runtime, generic render events, progress reports, cancellation, and fitness output. A Snake environment template and grid renderer use the same public API as custom environments. Automated unit tests cover MLP construction, forward propagation, activation behavior, validation, seeded randomness, genetic operators, generation orchestration, and Worker session lifecycle.
+The tensor library is a general reverse-mode autograd engine (broadcasting, batched matmul, softmax, layer norm, embeddings, causal masking), so models beyond MLPs, up to the GPT in the Transformer Lab, are built from the same pieces. See [Architecture](docs/ARCHITECTURE.md) for the layers, the extension recipes and the rules each experiment follows.
 
 ## Documentation
 
-- [Product Requirements](docs/PRD.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Playground Environment API](docs/PLAYGROUND_API.md)
+- [Architecture and extension guide](docs/ARCHITECTURE.md)
+- [Playground environment API](docs/PLAYGROUND_API.md) — writing environments for neuroevolution
+- [Network formats](docs/NETWORK_FORMATS.md) — native JSON and ONNX
 - [Roadmap](docs/ROADMAP.md)
-
-## Deployment
-
-The application must be deployable to GitHub Pages without a backend server. User code and simulations execute client-side. Browser storage is used for local projects and saved networks, with import/export for portability.
-
-## Current implementation
-
-The repository now contains the React + TypeScript + Vite workspace shell, an initial MLP model and JavaScript inference engine, editable network parameters, a basic interactive inference view, and a Worker-based generic Playground session runner with an environment code editor and generic `ctx.render(view)` visualization channel. Neuroevolution now has a configurable genetic-algorithm engine and Training Studio, and Snake is the first built-in environment template. Saved networks now persist locally in IndexedDB and can be loaded from the Network Library. Remaining work includes browser end-to-end verification, pause/resume and parallel evaluation, a network JSON/code editor, project/environment persistence, and WebNN execution.
+- [Product requirements](docs/PRD.md)

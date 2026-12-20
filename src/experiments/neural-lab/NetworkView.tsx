@@ -1,0 +1,361 @@
+import { useEffect, useRef } from "react";
+import { Minus, Plus, X } from "lucide-react";
+import { activations } from "../../core/nn";
+import { features } from "../../data/datasets2d";
+import { CLASS_COLORS, CLASS_RGB, diverging, divergingCss, useSize, type RGB } from "../../ui/canvas";
+import { formatNumber, FunctionGlyph, Select, tipProps, useTip } from "../../ui/controls";
+import { GRID_RES, runtime, useFrame, useTick } from "./runtime";
+import { useLab } from "./store";
+import type { GridTrace } from "./engine";
+
+const MAX_UNITS = 8;
+const MAX_LAYERS = 6;
+
+type NodeRef = { kind: "input"; feature: number } | { kind: "hidden"; layer: number; unit: number } | { kind: "output"; unit: number };
+
+const tmp: RGB = [0, 0, 0];
+
+/** Paint one node's response over the input plane into an ImageData buffer. */
+function paintNode(img: ImageData, grid: GridTrace, node: NodeRef, task: string, classes: number, activation?: string): void {
+  const n = grid.res * grid.res;
+  const px = img.data;
+  if (node.kind === "output" && task === "classification") {
+    const [r, g, b] = CLASS_RGB[node.unit % CLASS_RGB.length];
+    for (let i = 0; i < n; i += 1) {
+      const p = grid.output[i * classes + node.unit];
+      px[i * 4] = 17 + (r - 17) * p;
+      px[i * 4 + 1] = 21 + (g - 21) * p;
+      px[i * 4 + 2] = 32 + (b - 32) * p;
+      px[i * 4 + 3] = 255;
+    }
+    return;
+  }
+  let values: ArrayLike<number>;
+  let stride = 1;
+  let offset = 0;
+  if (node.kind === "input") values = grid.inputs[node.feature];
+  else if (node.kind === "output") values = grid.output;
+  else {
+    values = grid.hidden[node.layer];
+    stride = values.length / n;
+    offset = node.unit;
+  }
+  let scale = 1;
+  let shift = 0;
+  if (activation === "sigmoid") {
+    scale = 2;
+    shift = -1;
+  } else if (activation !== "tanh" && node.kind !== "output") {
+    let m = 1e-6;
+    for (let i = 0; i < n; i += 1) m = Math.max(m, Math.abs(values[i * stride + offset]));
+    scale = 1 / m;
+  }
+  for (let i = 0; i < n; i += 1) {
+    diverging(values[i * stride + offset] * scale + shift, tmp);
+    px[i * 4] = tmp[0];
+    px[i * 4 + 1] = tmp[1];
+    px[i * 4 + 2] = tmp[2];
+    px[i * 4 + 3] = 255;
+  }
+}
+
+function NodePreview({ node }: { node: NodeRef }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const s = runtime.session;
+    const g = runtime.grid;
+    const c = ref.current;
+    if (!s || !g || !c) return;
+    const ctx = c.getContext("2d")!;
+    const img = ctx.createImageData(g.res, g.res);
+    paintNode(img, g, node, s.task, s.outputs, node.kind === "hidden" ? s.config.hidden[node.layer].activation : undefined);
+    ctx.putImageData(img, 0, 0);
+  }, [node]);
+  return <canvas ref={ref} width={GRID_RES} height={GRID_RES} style={{ width: 132, height: 132, borderRadius: 8, imageRendering: "auto", display: "block" }} />;
+}
+
+export function NetworkView() {
+  useTick();
+  const [wrap, size] = useSize<HTMLDivElement>();
+  const config = useLab((s) => s.config);
+  const running = useLab((s) => s.running);
+  const setConfig = useLab((s) => s.set);
+  const canvases = useRef(new Map<string, { el: HTMLCanvasElement; node: NodeRef }>());
+  const session = runtime.session;
+  const task = session?.task ?? "classification";
+  const outputs = session?.outputs ?? 2;
+
+  const allFeatures = features.list();
+  const columns: { header: string; nodes: NodeRef[] }[] = [
+    { header: "Features", nodes: allFeatures.map((_, i) => ({ kind: "input", feature: i }) as NodeRef) },
+    ...config.hidden.map((h, l) => ({
+      header: `Layer ${l + 1}`,
+      nodes: Array.from({ length: h.units }, (_, u) => ({ kind: "hidden", layer: l, unit: u }) as NodeRef),
+    })),
+    { header: "Output", nodes: Array.from({ length: outputs }, (_, u) => ({ kind: "output", unit: u }) as NodeRef) },
+  ];
+
+  // Geometry
+  const W = size.width;
+  const H = size.height;
+  const top = 64;
+  const maxNodes = Math.max(...columns.map((c) => c.nodes.length));
+  const S = Math.max(22, Math.min(46, (H - top - 20) / maxNodes - 8));
+  const gap = Math.min(10, S * 0.25);
+  const addSlot = config.hidden.length < MAX_LAYERS ? 1 : 0;
+  const colX = (i: number) => {
+    const n = columns.length + addSlot * 0.5;
+    return 46 + (i / Math.max(1, n - 1)) * (W - 110);
+  };
+  const nodeY = (col: number, j: number) => {
+    const n = columns[col].nodes.length;
+    const total = n * S + (n - 1) * gap;
+    return top + (H - top - total) / 2 + j * (S + gap);
+  };
+
+  const activeFeature = (i: number) => config.features.indexOf(allFeatures[i].id);
+
+  // Draw node heatmaps every frame.
+  useFrame(() => {
+    const g = runtime.grid;
+    const s = runtime.session;
+    if (!g || !s) return;
+    for (const { el, node } of canvases.current.values()) {
+      const ctx = el.getContext("2d")!;
+      if (node.kind === "input") {
+        const idx = s.config.features.indexOf(allFeatures[node.feature].id);
+        if (idx < 0) {
+          // Inactive feature: compute its own map directly.
+          const f = allFeatures[node.feature].f;
+          const img = ctx.createImageData(g.res, g.res);
+          for (let r = 0; r < g.res; r += 1)
+            for (let c = 0; c < g.res; c += 1) {
+              const x = -6 + ((c + 0.5) / g.res) * 12;
+              const y = 6 - ((r + 0.5) / g.res) * 12;
+              diverging(f(x, y), tmp);
+              const i = (r * g.res + c) * 4;
+              img.data[i] = tmp[0];
+              img.data[i + 1] = tmp[1];
+              img.data[i + 2] = tmp[2];
+              img.data[i + 3] = 255;
+            }
+          ctx.putImageData(img, 0, 0);
+          continue;
+        }
+        const img = ctx.createImageData(g.res, g.res);
+        paintNode(img, g, { kind: "input", feature: idx }, s.task, s.outputs);
+        ctx.putImageData(img, 0, 0);
+        continue;
+      }
+      if (node.kind === "hidden" && node.layer >= g.hidden.length) continue;
+      const img = ctx.createImageData(g.res, g.res);
+      paintNode(img, g, node, s.task, s.outputs, node.kind === "hidden" ? s.config.hidden[node.layer]?.activation : undefined);
+      ctx.putImageData(img, 0, 0);
+    }
+  }, [config, W, H, outputs]);
+
+  // Edges
+  const edges: { key: string; d: string; w: number; grad: number; from: string; to: string; dead: boolean }[] = [];
+  let maxW = 1e-6;
+  if (session && W > 0) {
+    const sources: { col: number; j: number; featureIdx: number }[][] = columns.map((c, ci) =>
+      c.nodes.map((_, j) => ({ col: ci, j, featureIdx: ci === 0 ? activeFeature(j) : j })),
+    );
+    let sumAbs = 0;
+    let count = 0;
+    session.dense.forEach((d) => d.weight.data.forEach((v) => {
+      sumAbs += Math.abs(v);
+      count += 1;
+    }));
+    maxW = Math.max(1e-6, (sumAbs / Math.max(1, count)) * 2.2);
+    for (let l = 0; l < session.dense.length; l += 1) {
+      const d = session.dense[l];
+      const out = d.outFeatures;
+      const from = sources[l].filter((s) => s.featureIdx >= 0);
+      for (const src of from) {
+        for (let j = 0; j < out; j += 1) {
+          const w = d.weight.data[src.featureIdx * out + j];
+          const grad = d.weight.grad ? d.weight.grad[src.featureIdx * out + j] : 0;
+          const x1 = colX(l) + S;
+          const y1 = nodeY(l, src.j) + S / 2;
+          const x2 = colX(l + 1);
+          const y2 = nodeY(l + 1, j) + S / 2;
+          const mx = (x1 + x2) / 2;
+          const dead = l > 0 && session.isAblated(l - 1, src.featureIdx);
+          edges.push({
+            key: `${l}:${src.j}:${j}`,
+            d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`,
+            w,
+            grad,
+            from: l === 0 ? allFeatures[src.j].label : `L${l}·n${src.j + 1}`,
+            to: l + 1 === columns.length - 1 ? `out ${j + 1}` : `L${l + 1}·n${j + 1}`,
+            dead,
+          });
+        }
+      }
+    }
+  }
+
+  const updateHidden = (l: number, patch: Partial<{ units: number; activation: string }>) => {
+    setConfig({ hidden: config.hidden.map((h, i) => (i === l ? { ...h, ...patch } : h)) }, true);
+  };
+
+  const nodeTip = (node: NodeRef) => {
+    const s = runtime.session;
+    if (!s) return null;
+    let title = "";
+    let detail = "";
+    if (node.kind === "input") {
+      title = allFeatures[node.feature].label;
+      detail = activeFeature(node.feature) >= 0 ? "Click to remove input" : "Click to add input";
+    } else if (node.kind === "hidden") {
+      const d = s.dense[node.layer];
+      title = `Layer ${node.layer + 1} · neuron ${node.unit + 1}`;
+      detail = `bias ${formatNumber(d.bias?.data[node.unit] ?? 0)} · click to ${s.isAblated(node.layer, node.unit) ? "restore" : "ablate"}`;
+    } else {
+      title = task === "classification" ? `P(class ${node.unit + 1})` : "Prediction";
+    }
+    return (
+      <div style={{ display: "grid", gap: 6 }}>
+        <b>{title}</b>
+        <NodePreview node={node} />
+        {detail && <span className="muted">{detail}</span>}
+      </div>
+    );
+  };
+
+  return (
+    <div ref={wrap} className="netview">
+      {W > 0 && (
+        <svg className="netview-svg" width={W} height={H}>
+          {edges.map((e) => {
+            const mag = Math.min(1, Math.abs(e.w) / maxW);
+            return (
+              <g key={e.key}>
+                <path
+                  d={e.d}
+                  className="edge"
+                  stroke={e.dead ? "rgba(148,163,184,0.15)" : divergingCss(Math.sign(e.w) * (0.35 + 0.65 * Math.sqrt(mag)), 0.3 + 0.7 * Math.sqrt(mag))}
+                  strokeWidth={0.7 + 4 * Math.sqrt(mag)}
+                  strokeDasharray={e.dead ? "2 4" : undefined}
+                />
+                {running && !e.dead && mag > 0.15 && (
+                  <path d={e.d} className="pulse" strokeWidth={1 + 1.6 * Math.sqrt(mag)} style={{ animationDuration: `${Math.max(0.6, 2.4 - mag * 1.8)}s`, opacity: Math.sqrt(mag) }} />
+                )}
+                <path
+                  d={e.d}
+                  className="edge-hit"
+                  {...tipProps(
+                    <div className="mono" style={{ display: "grid", gap: 2 }}>
+                      <span className="muted">
+                        {e.from} → {e.to}
+                      </span>
+                      <span>
+                        w = <b style={{ color: divergingCss(e.w / maxW) }}>{formatNumber(e.w)}</b>
+                      </span>
+                      <span className="muted">∂L/∂w = {formatNumber(e.grad)}</span>
+                    </div>,
+                  )}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      )}
+
+      {W > 0 &&
+        columns.map((col, ci) => {
+          const isHidden = ci > 0 && ci < columns.length - 1;
+          const l = ci - 1;
+          return (
+            <div key={`col-${ci}`}>
+              <div className="col-head" style={{ left: colX(ci) + S / 2, top: 6, width: Math.min(120, colX(1) - colX(0) - 14) }}>
+                <span className="col-title">{col.header}</span>
+                {isHidden && (
+                  <div className="col-controls">
+                    <button className="icon-btn sm" disabled={config.hidden[l].units <= 1} onClick={() => updateHidden(l, { units: config.hidden[l].units - 1 })} {...tipProps("Remove neuron")}>
+                      <Minus size={12} />
+                    </button>
+                    <span className="mono">{config.hidden[l].units}</span>
+                    <button className="icon-btn sm" disabled={config.hidden[l].units >= MAX_UNITS} onClick={() => updateHidden(l, { units: config.hidden[l].units + 1 })} {...tipProps("Add neuron")}>
+                      <Plus size={12} />
+                    </button>
+                    <button className="icon-btn sm" onClick={() => setConfig({ hidden: config.hidden.filter((_, i) => i !== l) }, true)} {...tipProps("Remove layer")}>
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
+                {isHidden && (
+                  <div className={`col-act ${colX(1) - colX(0) < 96 ? "narrow" : ""}`}>
+                    <Select
+                      compact
+                      value={config.hidden[l].activation}
+                      onChange={(v) => updateHidden(l, { activation: v })}
+                      options={activations.list().map((a) => ({
+                        value: a.id,
+                        label: a.label,
+                        hint: a.formula,
+                        preview: <FunctionGlyph f={a.f} size={18} />,
+                      }))}
+                    />
+                  </div>
+                )}
+              </div>
+              {col.nodes.map((node, j) => {
+                const key = node.kind === "input" ? `i${node.feature}` : node.kind === "hidden" ? `h${node.layer}:${node.unit}` : `o${node.unit}`;
+                const inactive = node.kind === "input" && activeFeature(node.feature) < 0;
+                const ablated = node.kind === "hidden" && session?.isAblated(node.layer, node.unit);
+                return (
+                  <button
+                    key={key}
+                    className={`neuron ${node.kind} ${inactive ? "inactive" : ""} ${ablated ? "ablated" : ""}`}
+                    style={{
+                      left: colX(ci),
+                      top: nodeY(ci, j),
+                      width: S,
+                      height: S,
+                      ...(node.kind === "output" && task === "classification" ? { "--ring": CLASS_COLORS[node.unit % 4] } : {}),
+                    } as React.CSSProperties}
+                    {...tipProps(nodeTip(node))}
+                    onClick={() => {
+                      useTip.getState().hide();
+                      if (node.kind === "input") {
+                        const id = allFeatures[node.feature].id;
+                        const next = config.features.includes(id) ? config.features.filter((f) => f !== id) : [...config.features, id];
+                        if (next.length) setConfig({ features: allFeatures.map((f) => f.id).filter((f) => next.includes(f)) }, true);
+                      } else if (node.kind === "hidden" && session) {
+                        session.toggleAblation(node.layer, node.unit);
+                        runtime.refresh();
+                      }
+                    }}
+                  >
+                    <canvas
+                      width={GRID_RES}
+                      height={GRID_RES}
+                      ref={(el) => {
+                        if (el) canvases.current.set(key, { el, node });
+                        else canvases.current.delete(key);
+                      }}
+                    />
+                    {node.kind === "input" && <span className="neuron-label">{allFeatures[node.feature].label}</span>}
+                    {ablated && <X className="ablated-x" size={S * 0.7} />}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+
+      {W > 0 && addSlot > 0 && (
+        <button
+          className="add-layer"
+          style={{ left: (colX(columns.length - 2) + colX(columns.length - 1)) / 2 + S / 2 - 15, top: H / 2 - 15 }}
+          onClick={() => setConfig({ hidden: [...config.hidden, { units: 4, activation: config.hidden.at(-1)?.activation ?? "tanh" }] }, true)}
+          {...tipProps("Add hidden layer")}
+        >
+          <Plus size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
