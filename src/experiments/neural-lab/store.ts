@@ -140,3 +140,15 @@ export function describeConfig(c: LabConfig): string {
   const reg = [c.l2 ? `L2 ${c.l2}` : "", c.l1 ? `L1 ${c.l1}` : "", c.dropout ? `drop ${c.dropout}` : ""].filter(Boolean).join(" ");
   return `${optimizers.get(c.optimizer).label} η=${lr} · ${arch} ${acts} · bs ${c.batchSize}${reg ? ` · ${reg}` : ""}`;
 }
+
+/** Training speeds: steps per animation frame, 0 = as many as fit in a frame. */
+export const SPEEDS = [
+  { value: 1, label: "1×" },
+  { value: 5, label: "5×" },
+  { value: 25, label: "25×" },
+  { value: 0, label: "Max" },
+];
+
+/** Architecture limits for the visual builder. */
+export const MAX_UNITS = 8;
+export const MAX_LAYERS = 6;

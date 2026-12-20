@@ -7,6 +7,8 @@ import { Registry, type Descriptor } from "../core/registry";
  * shell (navigation, home gallery, command palette). Register one in `experiments/index.ts`.
  */
 export interface ExperimentDescriptor extends Descriptor {
+  /** Label for the phone navigation bar (a word or two). */
+  shortLabel: string;
   /** One-line pitch shown on the home gallery. */
   tagline: string;
   icon: LucideIcon;

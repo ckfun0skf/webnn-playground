@@ -38,7 +38,8 @@ export function CommandPalette() {
     if (paletteOpen) {
       setQuery("");
       setFocus(0);
-      requestAnimationFrame(() => input.current?.focus());
+      // On touch screens, opening the keyboard would hide most of the list.
+      if (!window.matchMedia("(hover: none)").matches) requestAnimationFrame(() => input.current?.focus());
     }
   }, [paletteOpen]);
 

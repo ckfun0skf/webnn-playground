@@ -180,3 +180,30 @@
 .racer-more:hover {
   color: var(--text-2);
 }
+
+/* Phone layout */
+.arena-compact-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.arena-compact-settings {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+[data-layout="compact"] .arena-side,
+[data-layout="compact"] .arena-chart {
+  grid-area: auto;
+}
+
+[data-layout="compact"] .arena-formula {
+  font-size: 11px;
+}
+
+.contour canvas {
+  touch-action: none;
+}

@@ -127,7 +127,7 @@ export function OutputPlot() {
         ref={canvas}
         className="chart-canvas"
         style={painting ? { cursor: "crosshair" } : undefined}
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           const s = runtime.session;
           if (!s) return;
           const { x, y } = toData(e);
@@ -158,7 +158,7 @@ export function OutputPlot() {
             </div>
           ));
         }}
-        onMouseLeave={() => useTip.getState().hide()}
+        onPointerLeave={() => useTip.getState().hide()}
         onClick={(e) => {
           const s = runtime.session;
           if (!painting || !s) return;

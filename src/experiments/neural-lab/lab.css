@@ -479,3 +479,68 @@
   color: var(--text);
   margin-right: 4px;
 }
+
+/* Architecture editor (phones) */
+.arch-list {
+  display: grid;
+  gap: 8px;
+}
+
+.arch-row {
+  display: grid;
+  grid-template-columns: 28px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.arch-name {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.arch-units {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.arch-units .mono {
+  min-width: 16px;
+  text-align: center;
+}
+
+/* Phone layout */
+[data-layout="compact"] .lab-network {
+  overflow: hidden;
+}
+
+[data-layout="compact"] .lab-side {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0;
+}
+
+[data-layout="compact"] .lab-output-body {
+  overflow: hidden;
+}
+
+[data-layout="compact"] .neuron-label {
+  font-size: 10px;
+  right: calc(100% + 5px);
+}
+
+[data-layout="compact"] .inspector-split {
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-layout="compact"] .inspector-chart.narrow {
+  flex: 1;
+}
+
+/* Drag a finger across the plane to read probabilities. */
+.output-plot canvas {
+  touch-action: none;
+}

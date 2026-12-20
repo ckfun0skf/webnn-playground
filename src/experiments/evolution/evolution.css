@@ -187,3 +187,34 @@
   gap: 4px;
   font-size: 12px;
 }
+
+/* Phone layout */
+.evo-compact .evo-main,
+.evo-compact .evo-chart,
+.evo-compact .evo-champion {
+  grid-area: auto;
+}
+
+.evo-compact .evo-main {
+  position: relative;
+}
+
+.evo-compact .compact-view.fill > .evo-champion {
+  flex: 1.3;
+}
+
+.evo-compact .evo-side {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.evo-compact .pop-grid {
+  padding: 8px;
+  gap: 6px;
+}
+
+.evo-compact .pop-label {
+  font-size: 9px;
+  left: 4px;
+  top: 2px;
+}

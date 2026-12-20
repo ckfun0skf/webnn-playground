@@ -1,14 +1,15 @@
 import { useEffect, useRef } from "react";
-import { Database, Dices, SlidersHorizontal } from "lucide-react";
+import { Database, Dices, Layers, Minus, Plus, SlidersHorizontal, X } from "lucide-react";
 import { losses } from "../../core/loss";
-import { initializers } from "../../core/nn";
+import { activations, initializers } from "../../core/nn";
 import { optimizers } from "../../core/optim";
 import { defaultsOf } from "../../core/registry";
 import { createRng } from "../../core/tensor";
 import { datasets2d, DOMAIN } from "../../data/datasets2d";
 import { CLASS_COLORS, divergingCss } from "../../ui/canvas";
-import { HyperControls, Panel, Segmented, Select, Slider, tipProps } from "../../ui/controls";
-import { useLab } from "./store";
+import { FunctionGlyph, HyperControls, Panel, Segmented, Select, Slider, tipProps } from "../../ui/controls";
+import { useCompact } from "../../ui/responsive";
+import { MAX_LAYERS, MAX_UNITS, SPEEDS, useLab } from "./store";
 
 function DatasetThumb({ id }: { id: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -33,11 +34,53 @@ function DatasetThumb({ id }: { id: string }) {
   return <canvas ref={ref} width={88} height={88} />;
 }
 
+/** Layer-by-layer architecture editor, used on phones where the network canvas is too small for inline controls. */
+function ArchitecturePanel() {
+  const hidden = useLab((s) => s.config.hidden);
+  const set = useLab((s) => s.set);
+  const update = (l: number, patch: Partial<{ units: number; activation: string }>) => set({ hidden: hidden.map((h, i) => (i === l ? { ...h, ...patch } : h)) }, true);
+  const options = activations.list().map((a) => ({ value: a.id, label: a.label, hint: a.formula, preview: <FunctionGlyph f={a.f} size={18} /> }));
+  return (
+    <Panel title="Architecture" icon={<Layers size={13} />}>
+      <div className="arch-list">
+        {hidden.map((h, l) => (
+          <div key={l} className="arch-row">
+            <span className="arch-name mono">L{l + 1}</span>
+            <div className="arch-units">
+              <button className="icon-btn" aria-label="Remove neuron" disabled={h.units <= 1} onClick={() => update(l, { units: h.units - 1 })}>
+                <Minus size={15} />
+              </button>
+              <span className="mono">{h.units}</span>
+              <button className="icon-btn" aria-label="Add neuron" disabled={h.units >= MAX_UNITS} onClick={() => update(l, { units: h.units + 1 })}>
+                <Plus size={15} />
+              </button>
+            </div>
+            <div className="arch-act">
+              <Select value={h.activation} onChange={(v) => update(l, { activation: v })} options={options} />
+            </div>
+            <button className="icon-btn" aria-label="Remove layer" onClick={() => set({ hidden: hidden.filter((_, i) => i !== l) }, true)}>
+              <X size={15} />
+            </button>
+          </div>
+        ))}
+        {hidden.length < MAX_LAYERS && (
+          <button className="btn" onClick={() => set({ hidden: [...hidden, { units: 4, activation: hidden.at(-1)?.activation ?? "tanh" }] }, true)}>
+            <Plus size={14} /> Add layer
+          </button>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 export function SidePanel() {
   const config = useLab((s) => s.config);
   const set = useLab((s) => s.set);
   const ds = datasets2d.get(config.dataset);
   const opt = optimizers.get(config.optimizer);
+  const compact = useCompact();
+  const speed = useLab((s) => s.speed);
+  const setUi = useLab((s) => s.setUi);
 
   const chooseDataset = (id: string) => {
     const next = datasets2d.get(id);
@@ -70,8 +113,16 @@ export function SidePanel() {
         )}
       </Panel>
 
+      {compact && <ArchitecturePanel />}
+
       <Panel title="Training" icon={<SlidersHorizontal size={13} />}>
         <div className="stack">
+          {compact && (
+            <div className="field">
+              <span className="field-label">Speed</span>
+              <Segmented value={speed} onChange={(v) => setUi({ speed: v })} options={SPEEDS} />
+            </div>
+          )}
           <Select
             label="Optimizer"
             value={config.optimizer}

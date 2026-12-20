@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Pause, Play, RotateCcw, StepForward } from "lucide-react";
+import { Box, ChevronDown, ChevronRight, Map as MapIcon, Pause, Play, RotateCcw, StepForward, TrendingDown, Users } from "lucide-react";
 import { useCommands } from "../../app/commands";
 import { optimizers } from "../../core/optim";
 import { formatNumber, HyperControls, Panel, Segmented, Select, Slider, Stat, TipLabel, tipProps } from "../../ui/controls";
 import { LineChart, type Series } from "../../ui/LineChart";
+import { CompactPage, useCompact } from "../../ui/responsive";
 import { Contour } from "./Contour";
 import { sampleSurface, surfaces } from "./functions";
 import { arena, buildRace, useArena } from "./race";
@@ -129,33 +130,97 @@ export default function OptimizerArena() {
     ...surfaces.list().map((s) => ({ id: `arena-surface-${s.id}`, label: `Landscape: ${s.label}`, group: "Optimizer Arena", run: () => setSurface(s.id) })),
   ]);
 
+  const compact = useCompact();
+  const transport = (
+    <div className="lab-transport">
+      <button className="icon-btn" onClick={restart} {...tipProps(<TipLabel label="Restart" keys="r" />)}>
+        <RotateCcw size={17} />
+      </button>
+      <button className={`play-btn ${running ? "running" : ""}`} disabled={!canRun && !running} onClick={() => setUi({ running: !running })} {...tipProps(<TipLabel label={running ? "Pause" : "Race"} keys="space" />)}>
+        {running ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
+      </button>
+      {!compact && (
+        <button className="icon-btn" disabled={!canRun} onClick={step} {...tipProps(<TipLabel label="Single step" keys="right" />)}>
+          <StepForward size={17} />
+        </button>
+      )}
+    </div>
+  );
+  const surfaceSelect = (
+    <Select value={surfaceId} onChange={setSurface} options={surfaces.list().map((s) => ({ value: s.id, label: s.label, hint: s.formula }))} />
+  );
+  const noiseSlider = (
+    <Slider label="Gradient noise" value={noise} min={0} max={2} step={0.05} onChange={(v) => setUi({ noise: v })} hint="Adds Gaussian noise to each gradient, mimicking mini-batch SGD" />
+  );
+  const speedControl = (
+    <Segmented value={speed} onChange={(v) => setUi({ speed: v })} options={[1, 2, 5, 20].map((v) => ({ value: v, label: `${v}×`, tip: `${v} steps per frame` }))} />
+  );
+  const stepStat = <Stat label="Step" value={String(race?.step ?? 0).padStart(4, "0")} />;
+  const view3d = (
+    <div className="panel arena-view">
+      <Surface3D surface={surface} grid={grid} autoRotate={!running} />
+      <span className="view-hint">{compact ? "Drag to orbit · pinch to zoom" : "Drag to orbit · scroll to zoom"}</span>
+    </div>
+  );
+  const view2d = (
+    <div className="panel arena-view">
+      <Contour surface={surface} grid={grid} />
+      <span className="arena-formula mono">f(x, y) = {surface.formula}</span>
+      <span className="view-hint">{compact ? "Tap to set the start point" : "Click anywhere to set the start point"}</span>
+    </div>
+  );
+  const chart = (
+    <Panel title="f(θ) − f* over steps" className="arena-chart" bodyClass="arena-chart-body">
+      <ValueChart min={grid.min} />
+    </Panel>
+  );
+
+  if (compact) {
+    return (
+      <CompactPage
+        page="arena"
+        toolbar={
+          <div className="panel compact-toolbar">
+            {transport}
+            <div className="arena-compact-select">{surfaceSelect}</div>
+            {stepStat}
+          </div>
+        }
+        sections={[
+          { id: "3d", label: "3D", icon: Box, render: () => view3d },
+          { id: "contour", label: "Contour", icon: MapIcon, render: () => view2d },
+          {
+            id: "racers",
+            label: "Racers",
+            icon: Users,
+            render: () => (
+              <Panel title="Racers" className="arena-side" bodyClass="arena-side-body">
+                <div className="arena-compact-settings">
+                  {noiseSlider}
+                  <div className="field">
+                    <span className="field-label">Speed</span>
+                    {speedControl}
+                  </div>
+                </div>
+                <RacerList />
+              </Panel>
+            ),
+          },
+          { id: "progress", label: "Progress", icon: TrendingDown, render: () => chart },
+        ]}
+      />
+    );
+  }
+
   return (
     <div className="arena">
       <div className="panel arena-toolbar">
-        <div className="lab-transport">
-          <button className="icon-btn" onClick={restart} {...tipProps(<TipLabel label="Restart" keys="r" />)}>
-            <RotateCcw size={17} />
-          </button>
-          <button className={`play-btn ${running ? "running" : ""}`} disabled={!canRun && !running} onClick={() => setUi({ running: !running })} {...tipProps(<TipLabel label={running ? "Pause" : "Race"} keys="space" />)}>
-            {running ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" style={{ marginLeft: 2 }} />}
-          </button>
-          <button className="icon-btn" disabled={!canRun} onClick={step} {...tipProps(<TipLabel label="Single step" keys="right" />)}>
-            <StepForward size={17} />
-          </button>
-        </div>
-        <Stat label="Step" value={String(race?.step ?? 0).padStart(4, "0")} />
-        <div style={{ width: 230 }}>
-          <Select
-            value={surfaceId}
-            onChange={setSurface}
-            options={surfaces.list().map((s) => ({ value: s.id, label: s.label, hint: s.formula }))}
-          />
-        </div>
+        {transport}
+        {stepStat}
+        <div style={{ width: 230 }}>{surfaceSelect}</div>
         <div className="spacer" />
-        <div style={{ width: 170 }}>
-          <Slider label="Gradient noise" value={noise} min={0} max={2} step={0.05} onChange={(v) => setUi({ noise: v })} hint="Adds Gaussian noise to each gradient, mimicking mini-batch SGD" />
-        </div>
-        <Segmented value={speed} onChange={(v) => setUi({ speed: v })} options={[1, 2, 5, 20].map((v) => ({ value: v, label: `${v}×`, tip: `${v} steps per frame` }))} />
+        <div style={{ width: 170 }}>{noiseSlider}</div>
+        {speedControl}
         <Segmented
           value={view}
           onChange={(v) => setUi({ view: v })}
@@ -172,24 +237,11 @@ export default function OptimizerArena() {
       </Panel>
 
       <section className={`arena-views view-${view}`}>
-        {view !== "2d" && (
-          <div className="panel arena-view">
-            <Surface3D surface={surface} grid={grid} autoRotate={!running} />
-            <span className="view-hint">Drag to orbit · scroll to zoom</span>
-          </div>
-        )}
-        {view !== "3d" && (
-          <div className="panel arena-view">
-            <Contour surface={surface} grid={grid} />
-            <span className="arena-formula mono">f(x, y) = {surface.formula}</span>
-            <span className="view-hint">Click anywhere to set the start point</span>
-          </div>
-        )}
+        {view !== "2d" && view3d}
+        {view !== "3d" && view2d}
       </section>
 
-      <Panel title="f(θ) − f* over steps" className="arena-chart" bodyClass="arena-chart-body">
-        <ValueChart min={grid.min} />
-      </Panel>
+      {chart}
     </div>
   );
 }

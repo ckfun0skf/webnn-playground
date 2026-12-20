@@ -155,7 +155,7 @@ export function Contour({ surface, grid }: { surface: SurfaceDescriptor; grid: S
         ref={canvas}
         className="chart-canvas"
         style={{ cursor: "crosshair" }}
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           const [x, y] = toData(e);
           if (x < x0 || x > x1 || y < y0 || y > y1) return useTip.getState().hide();
           useTip.getState().show(e.clientX, e.clientY, (
@@ -168,7 +168,7 @@ export function Contour({ surface, grid }: { surface: SurfaceDescriptor; grid: S
             </div>
           ));
         }}
-        onMouseLeave={() => useTip.getState().hide()}
+        onPointerLeave={() => useTip.getState().hide()}
         onClick={(e) => {
           const [x, y] = toData(e);
           if (x >= x0 && x <= x1 && y >= y0 && y <= y1) setStart([x, y]);

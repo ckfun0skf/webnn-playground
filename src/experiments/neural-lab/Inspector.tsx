@@ -109,14 +109,14 @@ function GradientTab() {
     <div className="inspector-split">
       <div className="inspector-chart">
         <div className="inspector-chart-head">
-          <span className="inspector-caption" {...tipProps("L2 norm of ∂L/∂W per layer. Diverging lines between layers reveal vanishing or exploding gradients.")}>‖∇W‖ per layer</span>
+          <span className="inspector-caption" {...tipProps("L2 norm of ∂L/∂W per layer. Diverging lines between layers reveal vanishing or exploding gradients.", { tap: true })}>‖∇W‖ per layer</span>
           <Legend items={legend} />
         </div>
         <LineChart series={grad} logY xLabel="step" />
       </div>
       <div className="inspector-chart">
         <div className="inspector-chart-head">
-          <span className="inspector-caption" {...tipProps("Relative size of each optimizer step, ‖ΔW‖ / ‖W‖. A common rule of thumb targets ≈ 1e-3.")}>‖ΔW‖ / ‖W‖</span>
+          <span className="inspector-caption" {...tipProps("Relative size of each optimizer step, ‖ΔW‖ / ‖W‖. A common rule of thumb targets ≈ 1e-3.", { tap: true })}>‖ΔW‖ / ‖W‖</span>
         </div>
         <LineChart series={ratio} logY xLabel="step" />
       </div>
@@ -237,7 +237,7 @@ function ActivationsTab() {
       </div>
       <div className="inspector-chart">
         <div className="inspector-chart-head">
-          <span className="inspector-caption" {...tipProps("Dead: neurons that output 0 for every training point. Saturated: tanh/sigmoid outputs pinned near their limits, where gradients vanish.")}>
+          <span className="inspector-caption" {...tipProps("Dead: neurons that output 0 for every training point. Saturated: tanh/sigmoid outputs pinned near their limits, where gradients vanish.", { tap: true })}>
             Dead neurons{anySat ? " · saturation" : ""}
           </span>
         </div>
