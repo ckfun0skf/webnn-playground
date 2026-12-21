@@ -4,6 +4,7 @@ import type { Params } from "./tinynet";
  * The backpropagation lesson's network: x → two ReLU neurons → ŷ, judged on one example by
  * error = (ŷ − y)². Every value of the forward pass and every slope of the backward pass is kept,
  * so the page can show where each slope comes from: (slope of what it feeds) × (what comes in).
+ * The page calls weights knobs, the gap |ŷ − y| the miss, and a slope a knob's blame.
  */
 
 export type WeightKey = "w" | "b" | "v" | "c";
@@ -35,19 +36,32 @@ export const ROUNDS: { x: number; y: number; why: string }[] = [
   {
     x: 2,
     y: 3,
-    why: "x = 2 is big, so w₁ gets twice the slope of z₁. Neuron 2 is off: none of its weights move.",
+    why: "The input 2 is a strong signal, and w₁ carries it into the only awake neuron. Neuron 2 sleeps, so its knobs stay still.",
   },
   {
     x: -2,
     y: 2,
-    why: "x = −2 switches neuron 1 off, so w₁, b₁ and v₁ freeze. v₂ wins: what comes into it, h₂ = 1.5, is big. w₂ moves down: a negative x flips its direction.",
+    why: "−2 puts neuron 1 to sleep and wakes neuron 2. Neuron 1’s knobs freeze; v₂ carries neuron 2’s strong output straight to the answer.",
   },
   {
     x: 0.5,
     y: 3.5,
-    why: "x = 0.5 is small, so w₁ and w₂ barely move. A bias’s input is always 1, so b₁ wins.",
+    why: "0.5 is a weak signal, so the input knobs w₁ and w₂ barely turn. A bias always carries a full 1: b₁ wins.",
   },
 ];
+
+/** The last step's examples: the network learns them all by itself, step after step. */
+export const FINALE: { x: number; y: number }[] = [
+  { x: -2.5, y: 3 },
+  { x: -1.5, y: 2 },
+  { x: -0.5, y: 1.2 },
+  { x: 0.5, y: 1.4 },
+  { x: 1.5, y: 2.4 },
+  { x: 2.5, y: 3.4 },
+];
+export const FINALE_RATE = 0.03;
+/** Close enough: the average miss the last step asks for. */
+export const FINALE_GOAL = 0.08;
 
 export interface Pass {
   x: number;
@@ -127,3 +141,23 @@ export function roundStarts(): Params[] {
   }
   return out;
 }
+
+/** How far the answer is from the right one. */
+export const missOf = (ps: Pass) => Math.abs(ps.yhat - ps.y);
+
+/** How much the miss changes when one weight is pushed up by `d`. */
+export function nudgeMiss(p: Params, r: WeightRef, x: number, y: number, d = NUDGE): number {
+  return missOf(pass(withValue(p, r, valueOf(p, r) + d), x, y)) - missOf(pass(p, x, y));
+}
+
+/** The slopes averaged over several examples. */
+export function batchGrad(p: Params, points: { x: number; y: number }[]): Params {
+  const gs = points.map((e) => pass(p, e.x, e.y).grad);
+  const avg = (f: (g: Params) => number) => gs.reduce((s, g) => s + f(g), 0) / gs.length;
+  return { w: [0, 1].map((i) => avg((g) => g.w[i])), b: [0, 1].map((i) => avg((g) => g.b[i])), v: [0, 1].map((i) => avg((g) => g.v[i])), c: avg((g) => g.c) };
+}
+
+export const averageMiss = (p: Params, points: { x: number; y: number }[]) => points.reduce((s, e) => s + missOf(pass(p, e.x, e.y)), 0) / points.length;
+
+/** The network's answer for x. */
+export const answerOf = (p: Params, x: number) => pass(p, x, 0).yhat;
