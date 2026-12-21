@@ -52,11 +52,24 @@ export const builtinModules = (): Record<string, ComponentModule> => Object.from
 export const CUSTOM_TEMPLATE = `export default {
   label: "My layer",
   category: "custom",
-  summary: "Multiplies by weights it learns, then bends with tanh.",
+  summary: "Multiplies by weights it learns, then bends.",
   inputs: [{ name: "in", type: "vectors", label: "In" }],
   outputs: [{ name: "out", type: "vectors", label: "Out" }],
+  // Settings: each copy of this component on the canvas keeps its own values, edited in its
+  // panel. Kinds: number, select, boolean, text, color, source. card: true shows it on the card.
   props: {
-    size: { kind: "number", label: "Neurons", default: 8, min: 1, max: 128, step: 1 },
+    size: { kind: "number", label: "Neurons", default: 8, min: 1, max: 128, step: 1, card: true },
+    bend: {
+      kind: "select",
+      label: "Bend",
+      default: "tanh",
+      options: [
+        { value: "tanh", label: "tanh" },
+        { value: "relu", label: "ReLU" },
+        { value: "sigmoid", label: "sigmoid" },
+      ],
+      card: true,
+    },
   },
   create({ props, inputs, nn }) {
     // nn.param makes a weight that learns: slopes reach it by backpropagation,
@@ -66,7 +79,7 @@ export const CUSTOM_TEMPLATE = `export default {
     return {
       outputs: { out: { size: props.size } },
       info: [\`\${inputs.in.size} → \${props.size}\`],
-      forward: ({ in: x }) => ({ out: nn.act("tanh", nn.add(nn.matmul(x, w), b)) }),
+      forward: ({ in: x }) => ({ out: nn.act(props.bend, nn.add(nn.matmul(x, w), b)) }),
       // Optional — how neuroevolution changes it. Without it, weights get a little noise.
       // mutate(weights, random, rate, strength) { … },
       // Optional — "both" (default), "gradient", "evolution" or "none".

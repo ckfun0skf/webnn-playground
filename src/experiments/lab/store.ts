@@ -40,6 +40,8 @@ export interface LabState {
   addNode(type: string, x: number, y: number): void;
   moveNode(id: string, x: number, y: number): void;
   setProp(id: string, key: string, value: PropValue): void;
+  /** Names a component on the canvas; an empty name goes back to the component's own. */
+  rename(id: string, name: string): void;
   deleteNode(id: string): void;
   connect(from: PortRef, to: PortRef): void;
   disconnect(wireId: string): void;
@@ -255,6 +257,7 @@ export const useLab = create<LabState>()(
         },
         moveNode: (id, x, y) => set((s) => ({ flow: { ...s.flow, nodes: s.flow.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)) } })),
         setProp: (id, key, value) => edit((f) => ({ ...f, nodes: f.nodes.map((n) => (n.id === id ? { ...n, props: { ...n.props, [key]: value } } : n)) })),
+        rename: (id, name) => set((s) => ({ flow: { ...s.flow, nodes: s.flow.nodes.map((n) => (n.id === id ? { ...n, name: name.trim() || undefined } : n)) } })),
         deleteNode(id) {
           edit((f) => removeNode(f, id));
           if (get().selected === id) set({ selected: null });

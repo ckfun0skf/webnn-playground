@@ -85,6 +85,32 @@
   background: var(--panel-2);
 }
 
+.wf-palette-item {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+
+.wf-palette-item .wf-grip {
+  margin: 0 -4px 0 -3px;
+  color: var(--text-3);
+  opacity: 0.6;
+  touch-action: none;
+}
+
+.wf-palette-item:hover .wf-grip {
+  opacity: 1;
+}
+
+/* With a mouse the whole item drags, so the grip is only for touch screens. */
+@media (pointer: fine) {
+  .wf-palette-item .wf-grip {
+    display: none;
+  }
+}
+
 .wf-palette-item i {
   width: 8px;
   height: 8px;
@@ -93,10 +119,12 @@
   flex: none;
 }
 
-.wf-palette-item svg {
+.wf-palette-item > svg:last-child {
   margin-left: auto;
   color: var(--text-3);
 }
+
+
 
 .wf-new-component {
   justify-content: flex-start;
@@ -107,25 +135,105 @@
 .wf-canvas {
   position: absolute;
   inset: 0;
-  overflow: auto;
+  overflow: hidden;
   background-color: var(--bg-2);
   background-image: radial-gradient(rgba(148, 163, 184, 0.13) 1px, transparent 1px);
   background-size: 22px 22px;
+  touch-action: none;
+  cursor: grab;
 }
 
-.wf-compact .wf-canvas {
-  position: relative;
-  height: 100%;
-  border-radius: var(--radius);
+.wf-canvas:active {
+  cursor: grabbing;
 }
 
 .wf-plane {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
 }
 
 .wf-wires {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+
+/* Zoom buttons */
+
+.wf-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--panel-solid);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.8);
+  z-index: 4;
+  cursor: default;
+}
+
+.wf-zoom-level {
+  min-width: 46px;
+  padding: 4px 2px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wf-zoom-level:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+/* A component being dragged out of the list */
+
+.wf-drag-ghost {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--cat);
+  border-radius: 10px;
+  background: var(--panel-solid);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--cat) 25%, transparent), 0 16px 40px -10px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.wf-drag-ghost i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--cat);
+}
+
+.dragging,
+.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.dragging .wf-canvas {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .wf-wire {
@@ -295,6 +403,42 @@
   opacity: 0.4;
 }
 
+.wf-node-attrs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.wf-node-attrs span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wf-node-attrs b {
+  margin-left: auto;
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 60%;
+}
+
+.wf-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+  vertical-align: middle;
+}
+
 .wf-node-info {
   display: flex;
   flex-direction: column;
@@ -344,9 +488,8 @@
   border-color: var(--accent);
 }
 
-.wf-compact .wf-notice {
-  position: fixed;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+.wf-phone .wf-notice {
+  bottom: 64px;
 }
 
 /* Inspector */
@@ -419,8 +562,38 @@
   color: var(--text-2);
 }
 
-.wf-text-field small {
+.wf-text-field small,
+.wf-color-field small {
   color: var(--text-3);
+}
+
+.wf-text-field textarea {
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.wf-color-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.wf-color-field small {
+  grid-column: 1 / -1;
+}
+
+.wf-color-field input {
+  width: 44px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: var(--panel-2);
+  cursor: pointer;
 }
 
 .wf-insp-ports {
@@ -648,8 +821,144 @@
   gap: 10px;
 }
 
-.wf-compact .wf-run-body {
+.wf-phone .wf-run-body {
   grid-template-columns: 1fr;
+}
+
+/* Phone: the canvas fills the screen; everything else slides up over it */
+
+.wf-phone {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.wf-phone-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+}
+
+.wf-phone-bar .wf-toolbar {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-phone-bar .icon-btn {
+  width: 38px;
+  height: 38px;
+}
+
+.wf-phone-bar .icon-btn.active {
+  background: var(--panel-2);
+  color: var(--accent);
+}
+
+.wf-phone-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wf-phone .wf-zoom {
+  top: 10px;
+  bottom: auto;
+}
+
+.wf-phone .wf-zoom .icon-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.wf-fab {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 5;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 99px;
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.9);
+}
+
+.wf-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  max-height: 62%;
+  border: 1px solid var(--line-2);
+  border-bottom: none;
+  border-radius: 18px 18px 0 0;
+  background: var(--panel-solid);
+  box-shadow: 0 -18px 40px -16px rgba(0, 0, 0, 0.85);
+  animation: wf-sheet-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.wf-sheet.train,
+.wf-sheet.start {
+  max-height: 78%;
+}
+
+.wf-sheet::before {
+  content: "";
+  align-self: center;
+  flex: none;
+  width: 38px;
+  height: 4px;
+  margin: 7px 0 2px;
+  border-radius: 99px;
+  background: var(--line-2);
+}
+
+.wf-sheet-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 1;
+}
+
+.wf-sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.wf-sheet-body > .wf-inspector {
+  padding-top: 4px;
+}
+
+.wf-sheet-body > .wf-palette .wf-palette-item {
+  padding: 10px 10px;
+  font-size: 13.5px;
+}
+
+/* While a component is dragged out of the sheet, the sheet steps aside to show the canvas. */
+.wf-phone.dragging .wf-sheet {
+  transform: translateY(100%);
+  opacity: 0;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+@keyframes wf-sheet-in {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-sheet {
+    animation: none;
+  }
 }
 
 @media (max-width: 1150px) {
