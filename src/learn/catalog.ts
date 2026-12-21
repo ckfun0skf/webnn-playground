@@ -57,7 +57,8 @@ const basics = (id: string, label: string, summary: string, minutes: number, sta
 basics("neuron", "One neuron", "Fit y = 2x by finding a single weight.", 2, ["neuron"]);
 basics("bias", "The bias", "Why every neuron has a number of its own.", 2, ["no-bias", "bias"]);
 basics("activation", "Bending: activation functions", "Straight neurons only add up to straight lines. ReLU bends them.", 4, ["straight", "two-linear", "relu"]);
-basics("width", "More neurons, more bends", "Follow a wave by giving the network more neurons.", 3, ["two-bends", "wide"]);
+basics("width", "More neurons, more bends", "Build a wave yourself, one neuron and one bend at a time.", 5, ["two-bends", "build"]);
+basics("descent", "Let the network learn", "Follow the arrows that point downhill, then let the network follow them itself.", 4, ["follow", "step", "wide"]);
 basics("classify", "Yes or no", "Turn the answer into a probability with a sigmoid.", 2, ["yes-no"]);
 
 lessons.register({

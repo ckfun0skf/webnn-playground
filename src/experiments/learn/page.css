@@ -510,6 +510,15 @@
   max-height: 340px;
 }
 
+/* Building the wave: the plot is where you see each bend land. */
+.lesson-main.build .plot-area {
+  min-height: 210px;
+}
+
+.lesson-main.build .net-diagram {
+  max-height: 230px;
+}
+
 .compact .lesson-net {
   flex: none;
 }
@@ -665,6 +674,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.fit-bars.three {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 16px;
+}
+
 .fit-bar {
   display: flex;
   flex-direction: column;
@@ -724,10 +738,102 @@
   box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.45);
 }
 
+.fit-track {
+  position: relative;
+  display: block;
+  padding-top: 8px;
+}
+
+/* The arrow: which way the bar should go to make the mistakes smaller. */
+.grad-arrow {
+  position: absolute;
+  top: 3px;
+  height: 3px;
+  border-radius: 2px;
+  background: #fbbf24;
+  pointer-events: none;
+  transition: width 0.12s;
+}
+
+.grad-arrow::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  border: 5.5px solid transparent;
+}
+
+.grad-arrow.right::after {
+  right: -9px;
+  border-left: 7px solid #fbbf24;
+  border-right-width: 0;
+}
+
+.grad-arrow.left {
+  transform: translateX(-100%);
+}
+
+.grad-arrow.left::after {
+  left: -9px;
+  border-right: 7px solid #fbbf24;
+  border-left-width: 0;
+}
+
+.neuron-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.neuron-chip {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--c);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.neuron-chip.on {
+  background: var(--c);
+  color: #0b0e14;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent);
+}
+
+.add-neuron {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.net-diagram .choosable {
+  cursor: pointer;
+}
+
+.net-diagram .chosen-ring {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+
 .controls-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+}
+
+.next-btn,
+.auto-btn {
+  justify-content: center;
+}
+
+.auto-btn {
+  min-width: 92px;
 }
 
 .reveal-btn {

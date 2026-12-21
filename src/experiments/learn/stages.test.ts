@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { STAGES, findAnswer, knobs } from "./stages";
+import { error, initParams } from "./tinynet";
+
+const stage = (id: string) => STAGES.find((s) => s.id === id)!;
 
 describe("from one neuron to a network", () => {
   for (const s of STAGES) {
@@ -16,16 +19,33 @@ describe("from one neuron to a network", () => {
     });
   }
 
+  it("starts every stage away from its answer", () => {
+    for (const s of STAGES) expect(error(s.spec, initParams(s.spec, s.seed ?? 1, s.init), s.data), s.id).toBeGreaterThan(s.goal);
+  });
+
   it("lets you set the weights by hand while there are few of them", () => {
-    expect(knobs(STAGES.find((s) => s.id === "neuron")!).map((k) => k.key)).toEqual(["w"]);
-    expect(knobs(STAGES.find((s) => s.id === "bias")!).map((k) => k.key)).toEqual(["w", "b"]);
-    expect(knobs(STAGES.find((s) => s.id === "relu")!)).toHaveLength(4);
-    expect(knobs(STAGES.find((s) => s.id === "wide")!)).toHaveLength(0);
+    expect(knobs(stage("neuron")).map((k) => k.key)).toEqual(["w"]);
+    expect(knobs(stage("bias")).map((k) => k.key)).toEqual(["w", "b"]);
+    expect(knobs(stage("relu"))).toHaveLength(4);
+    expect(knobs(stage("wide"))).toHaveLength(0);
+    expect(knobs(stage("build"), 2)).toEqual([
+      { key: "w", i: 2 },
+      { key: "b", i: 2 },
+      { key: "v", i: 2 },
+    ]);
+  });
+
+  it("builds the wave by hand with a few neurons, not all eight", () => {
+    const r = findAnswer(stage("build"));
+    expect(r.p.w.length).toBeLessThanOrEqual(6);
+  });
+
+  it("steps downhill to the V in a few dozen presses", () => {
+    expect(findAnswer(stage("step")).errors.length).toBeLessThan(60);
   });
 
   it("fits y = 2x by hand on a round w", () => {
-    const s = STAGES.find((x) => x.id === "neuron")!;
-    const r = findAnswer(s);
+    const r = findAnswer(stage("neuron"));
     expect(Math.round(r.p.w[0] * 20) / 20).toBeCloseTo(2, 1);
   });
 });

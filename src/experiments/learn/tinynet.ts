@@ -17,6 +17,8 @@ export interface NetSpec {
   output: "linear" | "sigmoid";
   /** The output just adds up the hidden neurons: every v stays 1 and c stays 0. */
   sumOut?: boolean;
+  /** The output's own bias c stays 0. */
+  keepC?: boolean;
 }
 
 /**
@@ -82,7 +84,7 @@ export function error(spec: NetSpec, p: Params, data: Point[]): number {
 }
 
 /** Gradient of the loss (½·MSE, or cross-entropy for a sigmoid output: both give ŷ − y at the sum). */
-function gradients(spec: NetSpec, p: Params, data: Point[]): Params {
+export function gradients(spec: NetSpec, p: Params, data: Point[]): Params {
   const g: Params = { w: p.w.map(() => 0), b: p.b.map(() => 0), v: p.v.map(() => 0), c: 0 };
   const n = data.length;
   for (const d of data) {
@@ -114,8 +116,15 @@ export interface Trainer {
 const zeros = (p: Params): Params => ({ w: p.w.map(() => 0), b: p.b.map(() => 0), v: p.v.map(() => 0), c: 0 });
 export const newTrainer = (p: Params): Trainer => ({ m: zeros(p), s: zeros(p), t: 0 });
 
-/** One step of Adam on the whole data set. Mutates `p` and `tr`. */
-export function trainStep(spec: NetSpec, p: Params, tr: Trainer, data: Point[], lr: number): void {
+/** Whether training moves the output weights v and the output bias c. */
+const trainsV = (spec: NetSpec) => spec.hidden > 0 && !spec.sumOut;
+const trainsC = (spec: NetSpec) => spec.hidden > 0 && spec.bias && !spec.sumOut && !spec.keepC;
+
+/**
+ * One step of Adam on the whole data set. Mutates `p` and `tr`. With `only`, just that hidden
+ * neuron's w and b move, and the v of every neuron (how much each adds): the other bends stay put.
+ */
+export function trainStep(spec: NetSpec, p: Params, tr: Trainer, data: Point[], lr: number, only?: number): void {
   const g = gradients(spec, p, data);
   tr.t += 1;
   const b1 = 0.9;
@@ -124,19 +133,67 @@ export function trainStep(spec: NetSpec, p: Params, tr: Trainer, data: Point[], 
   const fix2 = 1 - b2 ** tr.t;
   const update = (key: "w" | "b" | "v") =>
     p[key].forEach((_, i) => {
+      if (only !== undefined && key !== "v" && i !== only) return;
       tr.m[key][i] = b1 * tr.m[key][i] + (1 - b1) * g[key][i];
       tr.s[key][i] = b2 * tr.s[key][i] + (1 - b2) * g[key][i] ** 2;
       p[key][i] -= (lr * (tr.m[key][i] / fix1)) / (Math.sqrt(tr.s[key][i] / fix2) + 1e-8);
     });
   update("w");
   if (spec.bias) update("b");
-  if (spec.sumOut) return;
-  update("v");
-  if (spec.hidden && spec.bias) {
+  if (trainsV(spec)) update("v");
+  if (trainsC(spec) && only === undefined) {
     tr.m.c = b1 * tr.m.c + (1 - b1) * g.c;
     tr.s.c = b2 * tr.s.c + (1 - b2) * g.c ** 2;
     p.c -= (lr * (tr.m.c / fix1)) / (Math.sqrt(tr.s.c / fix2) + 1e-8);
   }
+}
+
+/** One plain gradient-descent step: every weight moves against its gradient, scaled by `lr`. */
+export function descentStep(spec: NetSpec, p: Params, data: Point[], lr: number): void {
+  const g = gradients(spec, p, data);
+  p.w = p.w.map((v, i) => v - lr * g.w[i]);
+  if (spec.bias) p.b = p.b.map((v, i) => v - lr * g.b[i]);
+  if (trainsV(spec)) p.v = p.v.map((v, i) => v - lr * g.v[i]);
+  if (trainsC(spec)) p.c -= lr * g.c;
+}
+
+/** The same weights with one more hidden neuron. */
+export function addNeuron(p: Params, w: number, b: number, v: number): Params {
+  return { w: [...p.w, w], b: [...p.b, b], v: [...p.v, v], c: p.c };
+}
+
+/**
+ * The best bend for hidden neuron `i` while the other bends stay put; how much each neuron adds
+ * (its v) settles around it. A ReLU neuron can sit dead, bent outside the data, so it starts from
+ * bends all across the plot, both ways round, and keeps the best.
+ */
+export function fitNeuron(spec: NetSpec, p: Params, data: Point[], i: number, { steps = 300, lr = 0.05 } = {}): Params {
+  let best = p;
+  let bestError = error(spec, p, data);
+  const xs = data.map((d) => d.x);
+  const lo = Math.min(...xs);
+  const hi = Math.max(...xs);
+  const starts: (null | [number, number])[] = [null];
+  for (let k = 0; k <= 12; k += 1) for (const w of [1, -1]) starts.push([w, lo + ((hi - lo) * k) / 12]);
+  for (const start of starts) {
+    {
+      const q: Params = { w: [...p.w], b: [...p.b], v: [...p.v], c: p.c };
+      if (start) {
+        const [w, bend] = start;
+        q.w[i] = w;
+        q.b[i] = -w * bend;
+        q.v[i] = 0;
+      }
+      const tr = newTrainer(q);
+      for (let s = 0; s < steps; s += 1) trainStep(spec, q, tr, data, lr, i);
+      const e = error(spec, q, data);
+      if (e < bestError) {
+        best = q;
+        bestError = e;
+      }
+    }
+  }
+  return best;
 }
 
 /** Evenly spaced x values with a little seeded noise on y. */
