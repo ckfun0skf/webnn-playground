@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { ArrowRight, Check, Play } from "lucide-react";
 import { allLessons, lessonsOf, tracks } from "../learn/lessons";
 import { useLearn } from "../learn/store";
-import { experiments } from "./experiments";
+import { navExperiments } from "./experiments";
 import { navigate } from "./router";
 import { setupCanvas } from "../ui/canvas";
 import "./home.css";
@@ -140,7 +140,7 @@ function LearningPath() {
 }
 
 export function Home() {
-  const list = experiments.list();
+  const list = navExperiments();
   return (
     <div className="home">
       <NeuralBackdrop />

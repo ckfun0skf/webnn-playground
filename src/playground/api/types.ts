@@ -20,6 +20,8 @@ export interface PlaygroundDefinition {
   /** Optional names for what each input means and what each output does (shown when watching). */
   inputLabels?: string[];
   outputLabels?: string[];
+  /** The world shows only a screen: its inputs are the pixels, row by row (0…1 each). */
+  screen?: { width: number; height: number };
   parameters: PlaygroundParameterDefinition[];
 }
 

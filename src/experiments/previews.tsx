@@ -324,3 +324,57 @@ function drawBasics(ctx: CanvasRenderingContext2D, w: number, h: number, t: numb
   ctx.shadowBlur = 0;
   ctx.lineWidth = 1;
 }
+
+function drawWorkflow(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  // Components wired output to input, with data pulsing along the wires.
+  const boxes = [
+    { x: 0.08, y: 0.3, c: "#f472b6", label: "Text" },
+    { x: 0.32, y: 0.3, c: "#f472b6", label: "Tokenizer" },
+    { x: 0.56, y: 0.18, c: "#8b7bff", label: "Transformer" },
+    { x: 0.56, y: 0.62, c: "#22d3ee", label: "World" },
+    { x: 0.8, y: 0.42, c: "#fbbf24", label: "Goal" },
+  ].map((b) => ({ ...b, X: b.x * w, Y: b.y * h, W: w * 0.17, H: h * 0.2 }));
+  const wires: [number, number][] = [
+    [0, 1],
+    [1, 2],
+    [2, 4],
+    [3, 4],
+  ];
+  ctx.lineWidth = 1.6;
+  wires.forEach(([a, b], i) => {
+    const A = boxes[a];
+    const B = boxes[b];
+    const x1 = A.X + A.W;
+    const y1 = A.Y + A.H / 2;
+    const x2 = B.X;
+    const y2 = B.Y + B.H / 2;
+    ctx.strokeStyle = "rgba(139,123,255,0.45)";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.bezierCurveTo(x1 + 30, y1, x2 - 30, y2, x2, y2);
+    ctx.stroke();
+    const k = (t / 1400 + i * 0.27) % 1;
+    const u = 1 - k;
+    const px = u ** 3 * x1 + 3 * u * u * k * (x1 + 30) + 3 * u * k * k * (x2 - 30) + k ** 3 * x2;
+    const py = u ** 3 * y1 + 3 * u * u * k * y1 + 3 * u * k * k * y2 + k ** 3 * y2;
+    ctx.fillStyle = "#e6e9f2";
+    ctx.beginPath();
+    ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.font = "600 10px Inter Variable, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const b of boxes) {
+    ctx.fillStyle = "#10141e";
+    ctx.strokeStyle = b.c;
+    ctx.beginPath();
+    ctx.roundRect(b.X, b.Y, b.W, b.H, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e6e9f2";
+    ctx.fillText(b.label, b.X + b.W / 2, b.Y + b.H / 2);
+  }
+}
+
+export const WorkflowPreview = () => <Preview draw={drawWorkflow} />;

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, GraduationCap, PartyPopper, X } from "lucide-react";
 import { navigate, useRoute } from "../app/router";
-import { experiments } from "../app/experiments";
 import { openCompactSection, useCompact } from "../ui/responsive";
 import { beginLesson, lessons, nextLesson, tracks, type LessonDescriptor, type LessonStep } from "./lessons";
 import { useLearn } from "./store";
@@ -38,11 +37,12 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
   const [done, setDone] = useState(false);
   const route = useRoute();
   const compact = useCompact();
-  const { go, finish, exit, minimized, setMinimized, completed } = useLearn();
+  const { go, finish, exit, minimized, setMinimized } = useLearn();
   const track = tracks.get(lesson.track);
   const s = steps?.[step];
-  const where = s?.experiment ?? lesson.experiment;
-  const away = route.path !== where;
+  // Guided lessons play on the Learn page; elsewhere the card offers the way back.
+  const here = `learn?lesson=${lesson.id}`;
+  const away = route.path !== "learn" || (route.query.get("lesson") ?? lesson.id) !== lesson.id;
   const rect = useTargetRect(!away && !minimized ? s?.target : undefined);
   const card = useRef<HTMLDivElement>(null);
 
@@ -53,7 +53,7 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
   // Opening a step takes the learner to the right place and prepares it.
   useEffect(() => {
     if (!s) return;
-    if (currentPath() !== where) navigate(where);
+    if (currentPath() !== here) navigate(here);
     s.enter?.();
     if (s.view) openCompactSection(s.view.page, s.view.section);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,7 +74,7 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
     return () => clearInterval(id);
   }, [s]);
 
-  const next = nextLesson(lesson.id, completed);
+  const next = nextLesson(lesson.id);
 
   if (minimized) {
     return (
@@ -167,8 +167,8 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
               </div>
             )}
             {away && (
-              <button className="btn sm coach-return" onClick={() => navigate(where)}>
-                Back to {experiments.has(where) ? experiments.get(where).label : "the lesson"}
+              <button className="btn sm coach-return" onClick={() => navigate(here)}>
+                Back to the lesson
               </button>
             )}
             <div className="coach-actions">
@@ -197,9 +197,9 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
   );
 }
 
-/** Current route path, read outside React's render cycle. */
+/** Current route, read outside React's render cycle. */
 function currentPath(): string {
-  return window.location.hash.replace(/^#\/?/, "").split("?")[0];
+  return window.location.hash.replace(/^#\/?/, "");
 }
 
 export function Coach() {

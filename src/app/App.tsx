@@ -1,6 +1,6 @@
 import { Suspense, useMemo } from "react";
 import { BrainCircuit, Command as CommandIcon, GraduationCap, Home as HomeIcon } from "lucide-react";
-import { experiments } from "./experiments";
+import { experiments, navExperiments } from "./experiments";
 import { navigate, useRoute } from "./router";
 import { useCommands, useCommandStore } from "./commands";
 import { CommandPalette } from "./CommandPalette";
@@ -16,7 +16,7 @@ import { beginLesson, lessons } from "../learn/lessons";
 export default function App() {
   const route = useRoute();
   const active = experiments.has(route.path) ? experiments.get(route.path) : null;
-  const list = useMemo(() => experiments.list(), []);
+  const list = useMemo(() => navExperiments(), []);
   const setPaletteOpen = useCommandStore((s) => s.setPaletteOpen);
 
   useCommands("shell", [

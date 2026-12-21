@@ -1,0 +1,447 @@
+import { Tensor, add, createRng, noGrad } from "../core/tensor";
+import type { Module } from "../core/nn";
+import { optimizers, type Optimizer } from "../core/optim";
+import { inputOf, order, wireInto, type NodeDoc, type Workflow } from "./graph";
+import { createToolkit } from "./toolkit";
+import { defaultProps, type ComponentModule, type Instance, type Learns, type Meta, type Tokens, type Value } from "./sdk";
+
+/*
+ * Runs a workflow: builds every component in order, then trains it — by gradient descent when
+ * some goal gives an error to shrink, by neuroevolution when a world gives a score — and uses it:
+ * answering a question, writing text, or playing a world. Plain TypeScript with no DOM, so the
+ * same code runs in the Lab's worker and in tests.
+ */
+
+export type Method = "gradient" | "evolution";
+
+export interface NodeReport {
+  outputs: Record<string, Meta>;
+  info: string[];
+  /** How many numbers it learns. */
+  weights: number;
+  learns: Learns;
+  error?: string;
+}
+
+export interface BuildReport {
+  nodes: Record<string, NodeReport>;
+  methods: Method[];
+  weights: number;
+  /** What to type to ask the workflow something, when it answers questions. */
+  ask?: string;
+  /** Whether it writes text. */
+  writes: boolean;
+  /** A world's screen or senses and moves, when it plays one. */
+  plays?: { name: string; moves: number };
+}
+
+interface Built {
+  node: NodeDoc;
+  mod: ComponentModule;
+  instance: Instance;
+  params: Tensor[];
+  modules: Module[];
+  learns: Learns;
+}
+
+/** Loads a JavaScript module from its source (a blob URL in a worker, a data URL in tests). */
+export type Loader = (code: string) => Promise<Record<string, unknown>>;
+
+/** Data the Lab looked up for `source` props, by node id and prop name. */
+export type Sources = Record<string, Record<string, unknown>>;
+
+export interface EvolutionSettings {
+  population: number;
+  /** Chance that each weight changes in a child. */
+  rate: number;
+  /** How much a changed weight moves (standard deviation). */
+  strength: number;
+  elites: number;
+}
+
+export interface Generation {
+  generation: number;
+  best: number;
+  mean: number;
+  /** Best ever, and its game, frame by frame, to replay. */
+  bestEver: number;
+  frames?: unknown[];
+}
+
+const allows = (learns: Learns, m: Method) => learns === "both" || learns === m;
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+export class Runtime {
+  private built = new Map<string, Built>();
+  private nodes: NodeDoc[] = [];
+  private optimizer: Optimizer | null = null;
+  private random = createRng(1);
+  private worlds = new Map<string, Record<string, unknown>>();
+  steps = 0;
+
+  constructor(
+    private readonly flow: Workflow,
+    private readonly modules: Record<string, ComponentModule>,
+    private readonly sources: Sources,
+    private readonly load: Loader,
+    private readonly seed = 1,
+  ) {}
+
+  private lookup = (type: string) => this.modules[type];
+
+  async build(): Promise<BuildReport> {
+    const report: Record<string, NodeReport> = {};
+    const fail = (n: NodeDoc, error: string) => (report[n.id] = { outputs: {}, info: [], weights: 0, learns: "none", error });
+    this.nodes = order(this.flow, this.lookup);
+    for (const n of this.flow.nodes) if (!this.nodes.includes(n)) fail(n, "It sits in a loop.");
+
+    for (const node of this.nodes) {
+      const mod = this.modules[node.type];
+      if (!mod) {
+        fail(node, "Unknown component.");
+        continue;
+      }
+      const props = { ...defaultProps(mod), ...node.props };
+      const inputs: Record<string, Meta> = {};
+      const data: Record<string, unknown> = { ...this.sources[node.id] };
+      const missing: string[] = [];
+      let waiting = false;
+      for (const p of mod.inputs) {
+        if (p.loop) continue;
+        const w = wireInto(this.flow, node.id, p.name);
+        if (!w) {
+          missing.push(p.label ?? p.name);
+          continue;
+        }
+        const up = this.built.get(w.from.node);
+        const meta = up?.instance.outputs[w.from.port];
+        if (!up) waiting = true;
+        else if (!meta) missing.push(p.label ?? p.name);
+        else {
+          inputs[p.name] = meta;
+          if (p.type === "text") data[p.name] = up.instance.data?.[w.from.port];
+        }
+      }
+      if (waiting) {
+        fail(node, "Waiting for the components before it.");
+        continue;
+      }
+      if (missing.length) {
+        fail(node, `Connect its ${missing.join(" and ").toLowerCase()}.`);
+        continue;
+      }
+      // What the components after it need from its outputs (a world's number of moves).
+      const wants: Record<string, Meta> = {};
+      for (const w of this.flow.wires)
+        if (w.from.node === node.id) {
+          const down = this.flow.nodes.find((x) => x.id === w.to.node);
+          const dm = down && this.modules[down.type];
+          const want = dm?.wants?.({ ...defaultProps(dm), ...down!.props }, this.sources[down!.id] ?? {})[w.to.port];
+          if (want) wants[w.from.port] = want;
+        }
+      try {
+        const { nn, params, modules } = createToolkit(this.seed + hash(node.id));
+        const instance = await mod.create({ props, inputs, data, wants, nn });
+        const learns = params.length ? (instance.learns ?? "both") : "none";
+        this.built.set(node.id, { node, mod, instance, params, modules, learns });
+        report[node.id] = { outputs: instance.outputs, info: instance.info ?? [], weights: params.reduce((s, p) => s + p.size, 0), learns };
+      } catch (e) {
+        fail(node, e instanceof Error ? e.message : String(e));
+      }
+    }
+
+    // A loop wire must bring a world exactly one number per move.
+    for (const w of this.flow.wires) {
+      const down = this.built.get(w.to.node);
+      if (!down || !inputOf(down.mod, w.to.port)?.loop) continue;
+      const need = down.instance.world?.outputSize;
+      const got = this.built.get(w.from.node)?.instance.outputs[w.from.port]?.size;
+      if (need && got !== undefined && got !== need) report[w.to.node] = { ...report[w.to.node], error: `It has ${need} moves, but gets ${got} numbers.` };
+    }
+
+    const ok = Object.values(report).every((r) => !r.error) && this.flow.nodes.length > 0;
+    const all = [...this.built.values()];
+    const methods: Method[] = [];
+    const world = all.find((b) => b.instance.world);
+    const worldLooped = world && this.flow.wires.some((w) => w.to.node === world.node.id);
+    if (ok && all.some((b) => b.instance.loss) && all.some((b) => b.instance.sample) && all.some((b) => b.params.length && allows(b.learns, "gradient"))) methods.push("gradient");
+    if (ok && world && worldLooped && all.some((b) => b.params.length && allows(b.learns, "evolution"))) methods.push("evolution");
+    const asker = all.find((b) => b.instance.encode && b.instance.ask);
+    const goal = all.find((b) => b.instance.answer);
+    return {
+      nodes: report,
+      methods,
+      weights: all.reduce((s, b) => s + b.params.reduce((t, p) => t + p.size, 0), 0),
+      ask: ok && asker && goal ? asker.instance.ask : undefined,
+      writes: ok && !!goal && !!this.writer(),
+      plays: ok && world && worldLooped ? { name: String(world.instance.info?.[0] ?? "World"), moves: world.instance.world!.outputSize } : undefined,
+    };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Running                                                           */
+  /* ---------------------------------------------------------------- */
+
+  /** A component's inputs from the values so far; null if one is missing (unless `partial`: a goal answers without the answers). */
+  private inputsOf(b: Built, values: Map<string, Record<string, Value>>, partial = false): Record<string, Value> | null {
+    const inputs: Record<string, Value> = {};
+    for (const p of b.mod.inputs) {
+      if (p.loop) continue;
+      const w = wireInto(this.flow, b.node.id, p.name);
+      const v = w && values.get(w.from.node)?.[w.from.port];
+      if (v === undefined) {
+        if (partial && p.type === "targets") continue;
+        return null;
+      }
+      inputs[p.name] = v;
+    }
+    return inputs;
+  }
+
+  /** Runs every component it can, from the values given to some of them. */
+  run(given: Map<string, Record<string, Value>>, training: boolean): Map<string, Record<string, Value>> {
+    const values = new Map(given);
+    for (const node of this.nodes) {
+      const b = this.built.get(node.id);
+      if (!b || values.has(node.id) || !b.instance.forward) continue;
+      const inputs = this.inputsOf(b, values);
+      if (!inputs) continue;
+      for (const m of b.modules) m.train(training);
+      values.set(node.id, b.instance.forward(inputs, { training }));
+    }
+    return values;
+  }
+
+  private trainable(m: Method) {
+    return [...this.built.values()].filter((b) => b.params.length && allows(b.learns, m));
+  }
+
+  /** One step of gradient descent on a random batch; returns the error. */
+  trainStep(batch: number, lr: number): number {
+    if (!this.optimizer) {
+      const adam = optimizers.get("adam");
+      const hyper = Object.fromEntries(Object.entries(adam.hyper).map(([k, d]) => [k, d.default]));
+      this.optimizer = adam.create(this.trainable("gradient").flatMap((b) => b.params), { ...hyper, lr });
+    }
+    this.optimizer.lr = lr;
+    const given = new Map<string, Record<string, Value>>();
+    for (const b of this.built.values()) if (b.instance.sample) given.set(b.node.id, b.instance.sample(batch, this.random));
+    const values = this.run(given, true);
+    let total: Tensor | null = null;
+    for (const b of this.built.values()) {
+      if (!b.instance.loss) continue;
+      const inputs = this.inputsOf(b, values);
+      if (inputs) total = total ? add(total, b.instance.loss(inputs)) : b.instance.loss(inputs);
+    }
+    if (!total) return NaN;
+    this.optimizer.zeroGrad();
+    total.backward();
+    this.clip(1);
+    this.optimizer.step();
+    this.steps += 1;
+    return total.data[0];
+  }
+
+  /** Scales all slopes down together when they get too steep, so one bad batch can't blow up training. */
+  private clip(max: number) {
+    const params = this.trainable("gradient").flatMap((b) => b.params);
+    let sq = 0;
+    for (const p of params) if (p.grad) for (const g of p.grad) sq += g * g;
+    const norm = Math.sqrt(sq);
+    if (norm > max) for (const p of params) if (p.grad) for (let i = 0; i < p.grad.length; i += 1) p.grad[i] *= max / norm;
+  }
+
+  /** The answer to a typed question, in words. */
+  answer(question: string): string {
+    const asker = [...this.built.values()].find((b) => b.instance.encode && b.instance.ask);
+    const goal = [...this.built.values()].find((b) => b.instance.answer);
+    if (!asker || !goal) throw new Error("This workflow doesn't answer questions.");
+    return noGrad(() => {
+      const values = this.run(new Map([[asker.node.id, asker.instance.encode!(question)]]), false);
+      const inputs = this.inputsOf(goal, values, true);
+      if (!inputs) throw new Error("The question doesn't reach the goal.");
+      return asker.instance.decode!(goal.instance.answer!(inputs).data);
+    });
+  }
+
+  private writer(): Built | undefined {
+    return [...this.built.values()].find((b) => b.instance.encode && b.instance.decode && Object.values(b.instance.outputs).some((m) => m.vocab && m.seq));
+  }
+
+  /** Writes `length` tokens after `prompt`, one at a time, each picked from the predicted odds. */
+  write(prompt: string, length: number, temperature = 0.8): string {
+    const tok = this.writer();
+    const goal = [...this.built.values()].find((b) => b.instance.answer);
+    if (!tok || !goal) throw new Error("This workflow doesn't write.");
+    const port = Object.keys(tok.instance.outputs).find((k) => tok.instance.outputs[k].seq)!;
+    const T = tok.instance.outputs[port].seq!;
+    const start = (tok.instance.encode!(prompt)[port] as Tokens).ids;
+    const ids = start.length ? Array.from(start) : [0];
+    const fresh: number[] = [];
+    return noGrad(() => {
+      for (let k = 0; k < length; k += 1) {
+        const window = ids.slice(-T);
+        const values = this.run(new Map([[tok.node.id, { [port]: { ids: Int32Array.from(window), shape: [1, window.length] } as Tokens }]]), false);
+        const inputs = this.inputsOf(goal, values, true);
+        if (!inputs) throw new Error("The text doesn't reach the goal.");
+        const logits = goal.instance.answer!(inputs);
+        const V = logits.shape[logits.shape.length - 1];
+        const row = logits.data.subarray(logits.size - V);
+        const next = pick(row, temperature, this.random);
+        ids.push(next);
+        fresh.push(next);
+      }
+      return tok.instance.decode!(fresh);
+    });
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Neuroevolution                                                    */
+  /* ---------------------------------------------------------------- */
+
+  private population: Float32Array[] = [];
+  private generation = 0;
+  private bestEver = -Infinity;
+  private champion: Float32Array | null = null;
+
+  private genes() {
+    return this.trainable("evolution");
+  }
+
+  private read(): Float32Array {
+    const params = this.genes().flatMap((b) => b.params);
+    const out = new Float32Array(params.reduce((s, p) => s + p.size, 0));
+    let o = 0;
+    for (const p of params) {
+      out.set(p.data, o);
+      o += p.size;
+    }
+    return out;
+  }
+
+  private write_(genome: Float32Array) {
+    let o = 0;
+    for (const p of this.genes().flatMap((b) => b.params)) {
+      p.data.set(genome.subarray(o, o + p.size));
+      o += p.size;
+    }
+  }
+
+  /** A child: each component mutates its own slice of the genome, its own way if it says how. */
+  private mutate(genome: Float32Array, s: EvolutionSettings): Float32Array {
+    const child = genome.slice();
+    let o = 0;
+    for (const b of this.genes()) {
+      const slices = b.params.map((p) => {
+        const v = child.subarray(o, o + p.size);
+        o += p.size;
+        return v;
+      });
+      if (b.instance.mutate) b.instance.mutate(slices, this.random, s.rate, s.strength);
+      else for (const v of slices) for (let i = 0; i < v.length; i += 1) if (this.random() < s.rate) v[i] += this.random.normal() * s.strength;
+    }
+    return child;
+  }
+
+  private async worldModule(source: string) {
+    let m = this.worlds.get(source);
+    if (!m) {
+      m = await this.load(source);
+      if (typeof m.sessionStart !== "function") throw new Error("A world's code must export sessionStart(ctx).");
+      this.worlds.set(source, m);
+    }
+    return m as { sessionStart(ctx: unknown): Promise<void>; playgroundDefinition?: { parameters?: { key: string; default: unknown }[] } };
+  }
+
+  /** What the network does when the world shows it `input`. */
+  private act(world: Built, input: readonly number[]): number[] {
+    const w = world.instance.world!;
+    const port = w.screen ? "screen" : "sees";
+    const values = this.run(new Map([[world.node.id, { [port]: new Tensor(Float32Array.from(input), [1, input.length]) }]]), false);
+    const moves = wireInto(this.flow, world.node.id, "moves");
+    const out = moves && (values.get(moves.from.node)?.[moves.from.port] as Tensor | undefined);
+    return out ? Array.from(out.data) : new Array(w.outputSize).fill(0);
+  }
+
+  /** Plays one game with the current weights; returns its score and, if asked, every frame. */
+  async play(seed: number, record = false, maxSteps = 3000): Promise<{ fitness: number; frames: unknown[] }> {
+    const world = [...this.built.values()].find((b) => b.instance.world);
+    if (!world) throw new Error("This workflow has no world.");
+    const w = world.instance.world!;
+    const mod = await this.worldModule(w.source);
+    const defaults = Object.fromEntries((mod.playgroundDefinition?.parameters ?? []).map((p) => [p.key, p.default]));
+    const random = createRng(seed);
+    const frames: unknown[] = [];
+    let fitness: number | null = null;
+    let steps = 0;
+    const ctx = {
+      network: { predict: async (input: readonly number[]) => noGrad(() => this.act(world, input)) },
+      finish: async (r: { fitness: number }) => void (fitness = Number(r.fitness)),
+      report: () => {},
+      render: (view: unknown) => void (record && frames.push(view)),
+      random: () => random(),
+      step: async () => (steps += 1) < maxSteps,
+      yield: async () => {},
+      signal: { aborted: false },
+      session: { sessionId: `s${seed}`, generation: this.generation, candidateIndex: 0, seed },
+      config: { ...defaults, ...w.config, randomSeed: seed },
+    };
+    await mod.sessionStart(ctx);
+    return { fitness: fitness ?? 0, frames };
+  }
+
+  /** Breeds one generation: everyone plays the same game, the best breed the next. */
+  async evolve(s: EvolutionSettings): Promise<Generation> {
+    if (!this.population.length) {
+      const start = this.read();
+      this.population = [start, ...Array.from({ length: s.population - 1 }, () => this.mutate(start, { ...s, rate: 1, strength: 0.5 }))];
+    }
+    const seed = this.seed * 1000 + this.generation;
+    const scores: number[] = [];
+    for (const genome of this.population) {
+      this.write_(genome);
+      scores.push((await this.play(seed)).fitness);
+    }
+    const ranked = this.population.map((g, i) => ({ g, f: scores[i] })).sort((a, b) => b.f - a.f);
+    const best = ranked[0];
+    if (best.f > this.bestEver || !this.champion) {
+      this.bestEver = best.f;
+      this.champion = best.g;
+    }
+    this.write_(best.g);
+    const { frames } = await this.play(seed, true);
+    // Next generation: the elites as they are, the rest children of tournament winners.
+    const pickParent = () => {
+      let w = ranked[Math.floor(this.random() * ranked.length)];
+      for (let k = 0; k < 2; k += 1) {
+        const c = ranked[Math.floor(this.random() * ranked.length)];
+        if (c.f > w.f) w = c;
+      }
+      return w.g;
+    };
+    const next = ranked.slice(0, s.elites).map((r) => r.g);
+    while (next.length < s.population) {
+      const a = pickParent();
+      const b = pickParent();
+      const child = a.map((v, i) => (this.random() < 0.5 ? v : b[i]));
+      next.push(this.mutate(child, s));
+    }
+    this.population = next;
+    this.generation += 1;
+    // Between generations, the network holds the best weights so far.
+    this.write_(this.champion!);
+    return { generation: this.generation, best: best.f, mean: scores.reduce((a, b) => a + b, 0) / scores.length, bestEver: this.bestEver, frames };
+  }
+}
+
+/** Picks a token from logits, softened or sharpened by temperature. */
+function pick(logits: ArrayLike<number>, temperature: number, random: () => number): number {
+  const t = Math.max(0.05, temperature);
+  let max = -Infinity;
+  for (let i = 0; i < logits.length; i += 1) max = Math.max(max, logits[i]);
+  const p = Array.from(logits, (v) => Math.exp((v - max) / t));
+  const total = p.reduce((a, b) => a + b, 0);
+  let r = random() * total;
+  for (let i = 0; i < p.length; i += 1) if ((r -= p[i]) <= 0) return i;
+  return p.length - 1;
+}

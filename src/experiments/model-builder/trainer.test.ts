@@ -3,7 +3,7 @@ import "../../core/optim";
 import "../../core/nn";
 import { looksLikeHeader, parseCsv, toCsv } from "../../data/csv";
 import { detectKind, hasErrors, prepare, validate, type DataTable } from "../../data/table";
-import { samples } from "./samples";
+import { samples } from "../../data/samples";
 import { recommendHidden, split, TabularTrainer } from "./trainer";
 
 describe("csv", () => {

@@ -18,6 +18,11 @@ export interface ExperimentDescriptor extends Descriptor {
   component: LazyExoticComponent<ComponentType>;
   /** Animated preview drawn on the home card. */
   preview?: ComponentType;
+  /** Opened only inside Learn lessons: left out of the navigation, the home page and the commands. */
+  lessonOnly?: boolean;
 }
 
 export const experiments = new Registry<ExperimentDescriptor>("experiment");
+
+/** The pages in the navigation: Learn, the Lab and the Library. */
+export const navExperiments = () => experiments.list((e) => !e.lessonOnly);

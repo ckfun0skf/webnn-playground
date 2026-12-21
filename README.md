@@ -4,16 +4,13 @@ An interactive lab for learning and researching neural networks, running entirel
 
 ## Tools
 
-| Tool | What you can do |
+| Page | What you can do |
 | --- | --- |
-| **Model Builder** | A step-by-step wizard for people new to AI. Pick how the network should learn. **Learn from examples** (supervised): a spreadsheet-like table you can type into, paste into, import or export as CSV (choosing which columns are inputs and which is the answer), or fill from code. Then design the network, train it with plain-language feedback, and use it on new cases or a whole CSV. **Learn to write** (a tiny GPT): pick or import text, or generate it with code; build a character, subword (BPE) or word tokenizer and see how it splits text; size the embedding and layers with presets timed on your own device; train; then let it write token by token, with an inspector that follows each token through every attention head, neuron and probability. |
-| **Library** | Everything you save — example tables, text, code, untrained designs and trained networks (supervised, evolved or language models) — in one place. Each card offers what the other tools can do with it: train a network on a table, turn a table into text for a language model, evolve a trained network further, run code that makes examples. Import and export as JSON, or ONNX for dense networks. |
-| **Neural Lab** | Build an MLP on 2-D datasets and train it live. Every neuron shows its own decision map, and edges show weights and gradients as you hover. Click a neuron to ablate it. Paint your own data. Inspect loss, gradient norms, update ratios, weight histograms over time, dead or saturated units, and compare archived runs. Configurations are shareable by URL. |
-| **Optimizer Arena** | Race SGD, Momentum, Nesterov, Adagrad, RMSProp, Adam, AdamW and Lion across classic loss landscapes (Rosenbrock, Himmelblau, Rastrigin, Ackley, …) in synchronized 3-D and contour views. Click to move the start point, tune each optimizer, and add gradient noise. |
-| **Transformer Lab** | Train a small GPT (causal self-attention, pre-LN blocks, AdamW, warmup-cosine) in a Web Worker, on built-in corpora or your own text. Watch live samples and the train/val curves, and explore every attention head, next-token probabilities and the embedding space. |
-| **Neuroevolution** | Evolve agents for a JavaScript environment you can edit (Snake ships built-in). Watch the whole population play live, follow the fitness curves, replay the champion, and export it as JSON or ONNX. Optional WebNN inference where the browser supports it. |
+| **Learn** | Subjects and lessons, step by step, all on one page. Hands-on lessons let you do the work yourself: drag a neuron's weights until the line fits, follow the gradient arrows, build a network a neuron at a time, or nudge every weight of a small network to see which one moves the error most and walk the error backward (backpropagation). Guided lessons open a real tool inside the lesson with a coach that points at what to do. |
+| **Lab** | Build an AI as a workflow of components and train it. Examples → a neural network → learn the answers; text → tokenizer → embedding → transformer → predict the next token (a tiny GPT); a game world ↔ a neural network, trained by neuroevolution; a game you only see as a screen → a screen encoder → a network. Wire any outputs to inputs that fit, train by gradient descent or neuroevolution (whichever the workflow supports), then ask it, let it write, or replay its best game. Every component is code you can read; edit a copy or write your own, including how it mutates in neuroevolution. |
+| **Library** | Everything you save — example tables, text, code, untrained designs and trained networks (supervised, evolved or language models) — in one place. Each card offers what the other tools can do with it: start a Lab workflow from a table, a text or a game, train a network on a table, evolve a trained network further, run code that makes examples. Import and export as JSON, or ONNX for dense networks. |
 
-**Learn AI step by step**: the home page has guided lessons grouped by method (supervised learning, gradient descent, neuroevolution, language models). A coach card walks through a real tool, highlights what to click, and checks off each task as you do it.
+Lessons also open the single-purpose tools: the **Model Builder** (a step-by-step wizard for a table or a tiny GPT), the **Neural Lab** (a live 2-D MLP where every neuron shows its decision map), the **Optimizer Arena** (SGD, Momentum, Adam, Lion… racing down 3-D loss landscapes), the **Transformer Lab** (train a GPT and inspect every attention head) and **Neuroevolution** (evolve agents for a JavaScript environment you can edit).
 
 The command palette (`Ctrl/⌘ K`) lists every action and its keyboard shortcut. On phones and tablets each experiment switches to a touch layout: one full-screen view at a time, view tabs, and a bottom navigation bar (a side rail in landscape).
 
@@ -39,6 +36,7 @@ src/
   library/     the hub: saved assets (IndexedDB), the actions tools offer on them, format conversions
   learn/       guided lessons: tracks, lesson registry, the coach overlay
   experiments/ one folder per tool plugin
+  workflow/    the Lab's component SDK, built-in components, graph rules and runtime
   playground/  sandboxed environment runtime (Web Worker) for user-authored simulations
   training/    neuroevolution engine and the GPT trainer worker
 ```
