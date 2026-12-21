@@ -11,8 +11,7 @@ import { useCompact } from "../ui/responsive";
 import "../experiments";
 import "../learn/catalog";
 import { Coach } from "../learn/Coach";
-import { lessons } from "../learn/lessons";
-import { useLearn } from "../learn/store";
+import { beginLesson, lessons } from "../learn/lessons";
 
 export default function App() {
   const route = useRoute();
@@ -30,7 +29,7 @@ export default function App() {
       keys: `shift+${i + 1}`,
       run: () => navigate(e.id),
     })),
-    ...lessons.list().map((l) => ({ id: `lesson-${l.id}`, label: `Lesson: ${l.label}`, group: "Learn", icon: GraduationCap, run: () => useLearn.getState().start(l.id) })),
+    ...lessons.list().map((l) => ({ id: `lesson-${l.id}`, label: `Lesson: ${l.label}`, group: "Learn", icon: GraduationCap, run: () => beginLesson(l.id) })),
   ]);
 
   const Page = active?.component;

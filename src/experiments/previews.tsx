@@ -183,7 +183,7 @@ function Preview({ draw }: { draw: (ctx: CanvasRenderingContext2D, w: number, h:
 }
 
 export const LabPreview = () => <Preview draw={drawLab} />;
-export const BasicsPreview = () => <Preview draw={drawBasics} />;
+export const LearnPreview = () => <Preview draw={drawBasics} />;
 export const ArenaPreview = () => <Preview draw={drawArena} />;
 export const TransformerPreview = () => <Preview draw={drawTransformer} />;
 export const EvolutionPreview = () => <Preview draw={drawEvolution} />;

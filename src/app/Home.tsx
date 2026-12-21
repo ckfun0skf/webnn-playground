@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
-import { ArrowRight, Check, Play, Sprout } from "lucide-react";
-import { STAGES } from "../experiments/basics/stages";
-import { lessonsOf, tracks } from "../learn/lessons";
+import { ArrowRight, Check, Play } from "lucide-react";
+import { allLessons, lessonsOf, tracks } from "../learn/lessons";
 import { useLearn } from "../learn/store";
 import { experiments } from "./experiments";
 import { navigate } from "./router";
@@ -80,33 +79,11 @@ function NeuralBackdrop() {
   return <canvas ref={ref} className="home-backdrop" />;
 }
 
-/** The hands-on path from one neuron to a network (the Neural Basics page). */
-function BasicsEntry() {
-  let seen = 0;
-  try {
-    seen = (JSON.parse(localStorage.getItem("webnn-playground/basics") ?? "{}") as { seen?: string[] }).seen?.length ?? 0;
-  } catch {
-    /* no progress yet */
-  }
-  return (
-    <button className="basics-entry" onClick={() => navigate("basics")}>
-      <span className="track-icon">
-        <Sprout size={17} />
-      </span>
-      <span className="basics-entry-text">
-        <b>{seen >= STAGES.length ? "From one neuron to a network" : seen ? "Continue: from one neuron to a network" : "New to neural networks? Start from one neuron"}</b>
-        <small>Solve y = 2x with a single neuron, hit what it can’t do, fix it, and grow it into a network.</small>
-      </span>
-      <span className="lesson-min">{seen >= STAGES.length ? "All done" : seen ? `${seen} of ${STAGES.length} done` : `${STAGES.length} steps`}</span>
-      <ArrowRight size={16} />
-    </button>
-  );
-}
-
-/** Step-by-step lessons, one track per way machines learn. */
+/** Every subject and its lessons; each opens on the Learn page. */
 function LearningPath() {
   const { active, completed, start } = useLearn();
-  const all = tracks.list().flatMap((t) => lessonsOf(t.id));
+  const all = allLessons();
+  const open = (id: string) => navigate(`learn?lesson=${id}`);
   const resume = active ? all.find((l) => l.id === active.id) : null;
   const firstOpen = all.find((l) => !completed.includes(l.id));
   return (
@@ -114,16 +91,15 @@ function LearningPath() {
       <div className="learn-head">
         <h2>Learn AI step by step</h2>
         <p>
-          {completed.length ? `${completed.length} of ${all.length} lessons done` : "Short guided lessons — no background needed."}
+          {completed.length ? `${completed.length} of ${all.length} lessons done` : "Short lessons, from one neuron to GPT — no background needed."}
         </p>
         {(resume || firstOpen) && (
-          <button className="btn primary learn-continue" onClick={() => start((resume ?? firstOpen)!.id)}>
+          <button className="btn primary learn-continue" onClick={() => (resume ? start(resume.id) : open(firstOpen!.id))}>
             <Play size={14} fill="currentColor" />
             {resume ? `Continue: ${resume.label}` : completed.length ? `Next: ${firstOpen!.label}` : "Start the first lesson"}
           </button>
         )}
       </div>
-      <BasicsEntry />
       <div className="track-grid">
         {tracks.list().map((t) => {
           const Icon = t.icon;
@@ -144,7 +120,7 @@ function LearningPath() {
                 {list.map((l, i) => {
                   const done = completed.includes(l.id);
                   return (
-                    <button key={l.id} className={`lesson-row ${done ? "done" : ""} ${active?.id === l.id ? "active" : ""}`} onClick={() => start(l.id)}>
+                    <button key={l.id} className={`lesson-row ${done ? "done" : ""} ${active?.id === l.id ? "active" : ""}`} onClick={() => open(l.id)}>
                       <span className="lesson-num">{done ? <Check size={12} strokeWidth={3} /> : i + 1}</span>
                       <span>
                         <b>{l.label}</b>

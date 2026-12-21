@@ -6,7 +6,12 @@ interface LearnState {
   active: { id: string; step: number } | null;
   minimized: boolean;
   completed: string[];
+  /** Stages of hands-on lessons the learner has played to their outcome. */
+  stagesSeen: string[];
   start(id: string): void;
+  markStage(id: string): void;
+  /** Mark a lesson done (hands-on lessons finish on their own page, not in the coach). */
+  complete(id: string): void;
   go(step: number): void;
   finish(): void;
   exit(): void;
@@ -19,6 +24,9 @@ export const useLearn = create<LearnState>()(
       active: null,
       minimized: false,
       completed: [],
+      stagesSeen: [],
+      markStage: (id) => set((s) => (s.stagesSeen.includes(id) ? s : { stagesSeen: [...s.stagesSeen, id] })),
+      complete: (id) => set((s) => (s.completed.includes(id) ? s : { completed: [...s.completed, id] })),
       start: (id) => set({ active: { id, step: 0 }, minimized: false }),
       go: (step) => {
         const a = get().active;

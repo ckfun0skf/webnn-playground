@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { navigate } from "../app/router";
 import { Registry, type Descriptor } from "../core/registry";
+import { useLearn } from "./store";
 
 /**
  * Guided lessons. A track is one way machines learn (a methodology); a lesson walks through
@@ -39,10 +41,32 @@ export interface LessonDescriptor extends Descriptor {
   summary: string;
   minutes: number;
   experiment: string;
-  load: () => Promise<LessonStep[]>;
+  /** A guided lesson: steps the coach walks through inside `experiment`. */
+  load?: () => Promise<LessonStep[]>;
+  /** A hands-on lesson on the Learn page: the stages (`experiments/learn/stages.tsx`) it plays. */
+  stages?: string[];
 }
 
 export const tracks = new Registry<TrackDescriptor>("track");
 export const lessons = new Registry<LessonDescriptor>("lesson");
 
 export const lessonsOf = (track: string) => lessons.list((l) => l.track === track);
+
+/** Open a lesson: hands-on ones on the Learn page, guided ones in their experiment. */
+export function beginLesson(id: string): void {
+  const lesson = lessons.get(id);
+  if (lesson.stages) {
+    useLearn.getState().exit();
+    navigate(`learn?lesson=${id}`);
+  } else useLearn.getState().start(id);
+}
+
+/** Every lesson in path order: subject by subject. */
+export const allLessons = () => tracks.list().flatMap((t) => lessonsOf(t.id));
+
+/** The lesson to suggest after this one: next in the path, else the first unfinished one. */
+export function nextLesson(id: string, completed: string[]): LessonDescriptor | null {
+  const all = allLessons();
+  const i = all.findIndex((l) => l.id === id);
+  return all.slice(i + 1).find((l) => !completed.includes(l.id)) ?? all.find((l) => l.id !== id && !completed.includes(l.id)) ?? null;
+}
