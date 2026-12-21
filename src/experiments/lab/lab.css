@@ -1,0 +1,633 @@
+/* The workflow Lab ------------------------------------------------- */
+
+.wf-page {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 320px;
+  gap: 10px;
+  padding: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.wf-center {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.wf-canvas-panel {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.wf-run-panel {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.wf-palette-panel,
+.wf-side {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* Palette */
+
+.wf-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.wf-palette-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.wf-palette-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wf-palette-group > small {
+  color: var(--text-3);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 2px;
+}
+
+.wf-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-palette-item:hover {
+  border-color: var(--cat);
+  background: var(--panel-2);
+}
+
+.wf-palette-item i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--cat);
+  flex: none;
+}
+
+.wf-palette-item svg {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.wf-new-component {
+  justify-content: flex-start;
+}
+
+/* Canvas */
+
+.wf-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background-color: var(--bg-2);
+  background-image: radial-gradient(rgba(148, 163, 184, 0.13) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.wf-compact .wf-canvas {
+  position: relative;
+  height: 100%;
+  border-radius: var(--radius);
+}
+
+.wf-plane {
+  position: relative;
+}
+
+.wf-wires {
+  position: absolute;
+  inset: 0;
+}
+
+.wf-wire {
+  cursor: pointer;
+}
+
+.wf-wire .hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.wf-wire .line {
+  fill: none;
+  stroke-width: 2.2;
+  opacity: 0.75;
+}
+
+.wf-wire.loop .line {
+  stroke-dasharray: 6 4;
+}
+
+.wf-wire:hover .line,
+.wf-wire.on .line {
+  opacity: 1;
+  stroke-width: 3.2;
+}
+
+.wf-wire-draft {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+
+.wf-unwire {
+  position: absolute;
+  background: var(--panel-solid);
+  border: 1px solid var(--bad);
+  color: var(--bad);
+  z-index: 3;
+}
+
+.wf-node {
+  position: absolute;
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  background: var(--panel-solid);
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.8);
+  z-index: 2;
+}
+
+.wf-node.selected {
+  border-color: var(--cat);
+  box-shadow: 0 0 0 1px var(--cat), 0 10px 30px -14px rgba(0, 0, 0, 0.8);
+}
+
+.wf-node.broken {
+  border-color: rgba(251, 113, 133, 0.55);
+}
+
+.wf-node-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-size: 12.5px;
+}
+
+.wf-node-head:active {
+  cursor: grabbing;
+}
+
+.wf-node-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--cat);
+  flex: none;
+}
+
+.wf-node-head b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wf-weights {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--panel-2);
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.wf-ports {
+  position: relative;
+}
+
+.wf-port {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 50%;
+  padding: 0 10px;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.wf-port i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--panel-solid);
+  border: 2px solid var(--port);
+  flex: none;
+  transition: transform 0.12s, background 0.12s;
+}
+
+.wf-port.in {
+  left: -6px;
+}
+
+.wf-port.out {
+  right: -6px;
+}
+
+.wf-port:hover i,
+.wf-port.from i {
+  background: var(--port);
+  transform: scale(1.25);
+}
+
+.wf-port.can i {
+  background: var(--port);
+  transform: scale(1.4);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--port) 30%, transparent);
+}
+
+.wf-port.can {
+  color: var(--text);
+}
+
+.wf-port.cannot {
+  opacity: 0.3;
+}
+
+.wf-port.idle {
+  opacity: 0.4;
+}
+
+.wf-node-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+  font-family: var(--mono);
+  color: var(--text-3);
+}
+
+.wf-node-info span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wf-node-error {
+  display: flex;
+  gap: 5px;
+  color: var(--bad);
+  white-space: normal !important;
+  font-family: var(--font);
+}
+
+.wf-node-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.wf-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  border-radius: 99px;
+  background: var(--panel-solid);
+  border: 1px solid var(--bad);
+  color: var(--text);
+  font-size: 12px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.wf-notice.soft {
+  border-color: var(--accent);
+}
+
+.wf-compact .wf-notice {
+  position: fixed;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+/* Inspector */
+
+.wf-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.wf-insp-head h3 {
+  margin: 6px 0 4px;
+  font-size: 16px;
+}
+
+.wf-insp-head p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.wf-insp-head .chip {
+  border-color: var(--cat, var(--line-2));
+}
+
+.wf-insp-error {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.wf-insp-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.wf-insp-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.wf-insp-facts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wf-props {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wf-text-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.wf-text-field small {
+  color: var(--text-3);
+}
+
+.wf-insp-ports {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.wf-insp-ports span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wf-insp-ports i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.wf-insp-ports small {
+  color: var(--text-3);
+}
+
+.wf-code {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.wf-code-editor {
+  align-self: stretch;
+  height: 320px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.wf-delete {
+  align-self: flex-start;
+  color: var(--text-3);
+}
+
+.wf-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wf-templates > b {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.wf-template {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-template:hover {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+
+.wf-template b {
+  font-size: 13px;
+}
+
+.wf-template small {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+/* Training and using */
+
+.wf-run {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.wf-run-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wf-method {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.wf-run-stat {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+  font-family: var(--mono);
+}
+
+.wf-run-stat b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.wf-run-hint {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.wf-run-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  gap: 14px;
+  align-items: start;
+}
+
+.wf-run-chart {
+  min-height: 130px;
+  height: 150px;
+}
+
+.wf-run-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wf-use {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.wf-use.column {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.wf-use .input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.wf-answer {
+  font-weight: 600;
+  color: var(--good);
+}
+
+.wf-answer.error {
+  color: var(--bad);
+  font-weight: 400;
+}
+
+.wf-written {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.wf-replay {
+  height: 220px;
+}
+
+.wf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wf-compact .wf-run-body {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 1150px) {
+  .wf-page {
+    grid-template-columns: 170px minmax(0, 1fr) 280px;
+  }
+
+  .wf-run-body {
+    grid-template-columns: 1fr;
+  }
+}

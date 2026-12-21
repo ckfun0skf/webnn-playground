@@ -4,7 +4,7 @@ import { useGenerator } from "./GeneratorDialog";
 import { LibraryPicks } from "./LibraryPicks";
 import { hasErrors, validate } from "../../data/table";
 import { reachable, useBuilder } from "./store";
-import { blankTable, samples } from "./samples";
+import { blankTable, samples } from "../../data/samples";
 import { ImportDialog, useCsvImport } from "./ImportDialog";
 import { ExamplesStep } from "./steps/ExamplesStep";
 import { NetworkStep } from "./steps/NetworkStep";

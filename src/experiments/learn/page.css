@@ -1049,3 +1049,385 @@
 .guided-start {
   align-self: flex-start;
 }
+
+/* Backpropagation lesson ---------------------------------------- */
+
+.bp-main {
+  position: relative;
+  overflow-y: auto;
+}
+
+.bp-main .net-head span {
+  white-space: normal;
+}
+
+.bp-diagram {
+  width: 100%;
+  max-height: 300px;
+  padding: 4px 10px 0;
+  flex: none;
+}
+
+.bp-edge {
+  stroke: var(--line-2);
+  stroke-width: 1.6;
+}
+
+.bp-node {
+  fill: var(--panel-solid);
+  stroke: var(--line-2);
+  stroke-width: 1.5;
+}
+
+.bp-node.in {
+  stroke: var(--text-2);
+}
+
+.bp-node.hid {
+  stroke-width: 2;
+}
+
+.bp-node.out {
+  stroke: #a99dff;
+  filter: drop-shadow(0 0 6px rgba(139, 123, 255, 0.55));
+}
+
+.bp-diagram .off .bp-node {
+  stroke-opacity: 0.4;
+}
+
+.bp-diagram .off text {
+  fill: var(--text-3);
+}
+
+.bp-error {
+  fill: var(--panel-solid);
+  stroke: var(--bad);
+  stroke-width: 1.5;
+}
+
+.bp-node-name,
+.bp-node-value,
+.bp-node-small,
+.bp-chip-text,
+.bp-chip-slope,
+.bp-node-slope {
+  text-anchor: middle;
+  font-family: var(--mono);
+}
+
+.bp-node-name {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  font-family: var(--font);
+}
+
+.bp-node-value {
+  fill: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.bp-node-small {
+  fill: var(--text-3);
+  font-size: 9.5px;
+}
+
+.bp-node-slope,
+.bp-chip-slope {
+  fill: #fbbf24;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.bp-chip rect {
+  fill: var(--panel-2);
+  stroke-width: 1.3;
+  transition: fill 0.15s, stroke-width 0.15s;
+}
+
+.bp-chip-text {
+  fill: var(--text);
+  font-size: 11px;
+}
+
+.bp-chip.pickable {
+  cursor: pointer;
+}
+
+.bp-chip.pickable:hover rect {
+  fill: rgba(139, 123, 255, 0.16);
+}
+
+.bp-chip.focus rect {
+  fill: rgba(139, 123, 255, 0.25);
+  stroke-width: 2.4;
+}
+
+.bp-chip.good rect {
+  fill: rgba(52, 211, 153, 0.22);
+  stroke: var(--good) !important;
+  stroke-width: 2.4;
+}
+
+.bp-panel {
+  gap: 8px;
+}
+
+.bp-panel .fit-hint b {
+  color: var(--text);
+}
+
+.bp-step-count {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--panel-2);
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.bp-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 4px 8px;
+}
+
+.bp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+button.bp-row {
+  cursor: pointer;
+}
+
+button.bp-row:hover {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+
+.bp-row.active {
+  border-color: var(--accent);
+  background: rgba(139, 123, 255, 0.12);
+}
+
+.bp-row.bad {
+  border-color: rgba(251, 113, 133, 0.6);
+}
+
+.bp-row.good {
+  border-color: var(--good);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+.bp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 82px;
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+.bp-name i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.bp-name b {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.bp-cell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bp-tag {
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px dashed var(--line-2);
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.bp-tag.on {
+  border: 1px solid var(--accent);
+  color: var(--text);
+}
+
+.bp-bar {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.bp-bar-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-2);
+}
+
+.bp-bar-track::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--line-2);
+}
+
+.bp-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--text-3);
+}
+
+.bp-bar.down .bp-bar-fill {
+  background: var(--good);
+}
+
+.bp-bar.up .bp-bar-fill {
+  background: var(--bad);
+}
+
+.bp-bar.move .bp-bar-fill {
+  background: #fbbf24;
+}
+
+.bp-bar-label {
+  min-width: 92px;
+  text-align: right;
+  color: var(--text-2);
+}
+
+.bp-bar.zero .bp-bar-label {
+  color: var(--text-3);
+}
+
+.bp-slope {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.bp-slope small {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.bp-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bp-options .btn {
+  font-family: var(--mono);
+}
+
+.bp-wrong {
+  border-color: var(--bad) !important;
+  animation: bp-shake 0.3s;
+}
+
+@keyframes bp-shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bp-wrong {
+    animation: none;
+  }
+}
+
+.bp-feedback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.bp-log {
+  margin: 0;
+  padding: 8px 10px 8px 28px;
+  border-radius: var(--radius-sm);
+  background: rgba(251, 191, 36, 0.06);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-2);
+  display: grid;
+  gap: 3px;
+}
+
+.bp-log b {
+  color: #fbbf24;
+}
+
+.outcome-text p {
+  margin: 0 0 6px;
+}
+
+/* A guided lesson plays its tool right here ------------------------ */
+
+.learn-page.hosting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.hosted-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 0;
+}
+
+.hosted-bar .lesson-picker {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.hosted-tool {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}

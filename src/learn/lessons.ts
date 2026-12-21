@@ -14,8 +14,6 @@ import { useLearn } from "./store";
 export interface LessonStep {
   title: string;
   body: ReactNode;
-  /** Experiment (route) this step happens in; defaults to the lesson's. */
-  experiment?: string;
   /** `data-tour` value of the element to spotlight. */
   target?: string;
   /** Phone layout: the experiment view to open, e.g. `{ page: "lab", section: "output" }`. */
@@ -41,10 +39,12 @@ export interface LessonDescriptor extends Descriptor {
   summary: string;
   minutes: number;
   experiment: string;
-  /** A guided lesson: steps the coach walks through inside `experiment`. */
+  /** A guided lesson: steps the coach walks through inside `experiment`, hosted on the Learn page. */
   load?: () => Promise<LessonStep[]>;
   /** A hands-on lesson on the Learn page: the stages (`experiments/learn/stages.tsx`) it plays. */
   stages?: string[];
+  /** A hands-on lesson with a page of its own on the Learn page (`experiments/learn/players.ts`). */
+  player?: string;
 }
 
 export const tracks = new Registry<TrackDescriptor>("track");
@@ -52,21 +52,20 @@ export const lessons = new Registry<LessonDescriptor>("lesson");
 
 export const lessonsOf = (track: string) => lessons.list((l) => l.track === track);
 
-/** Open a lesson: hands-on ones on the Learn page, guided ones in their experiment. */
+/** Open a lesson on the Learn page; a guided one starts its guide right away. */
 export function beginLesson(id: string): void {
   const lesson = lessons.get(id);
-  if (lesson.stages) {
-    useLearn.getState().exit();
-    navigate(`learn?lesson=${id}`);
-  } else useLearn.getState().start(id);
+  if (lesson.load) useLearn.getState().start(id);
+  else useLearn.getState().exit();
+  navigate(`learn?lesson=${id}`);
 }
 
 /** Every lesson in path order: subject by subject. */
 export const allLessons = () => tracks.list().flatMap((t) => lessonsOf(t.id));
 
-/** The lesson to suggest after this one: next in the path, else the first unfinished one. */
-export function nextLesson(id: string, completed: string[]): LessonDescriptor | null {
+/** The lesson after this one in the path, whether or not it's done; null after the last. */
+export function nextLesson(id: string): LessonDescriptor | null {
   const all = allLessons();
   const i = all.findIndex((l) => l.id === id);
-  return all.slice(i + 1).find((l) => !completed.includes(l.id)) ?? all.find((l) => l.id !== id && !completed.includes(l.id)) ?? null;
+  return i >= 0 && i + 1 < all.length ? all[i + 1] : null;
 }

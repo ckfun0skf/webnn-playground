@@ -108,7 +108,7 @@ function Toolbar() {
   };
   const compact = useCompact();
   const share = async () => {
-    const url = `${location.origin}${location.pathname}#/lab?c=${encodeConfig(config)}`;
+    const url = `${location.origin}${location.pathname}#/neural?c=${encodeConfig(config)}`;
     if (compact && navigator.share) {
       // Phones get the native share sheet; dismissing it is not an error worth reporting.
       await navigator.share({ title: "Neural Lab", text: describeConfig(config), url }).catch(() => undefined);

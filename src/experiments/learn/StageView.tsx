@@ -2,8 +2,9 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ArrowRight, Check, Eye, Network, Pause, Play, Plus, RotateCcw, StepForward, TriangleAlert } from "lucide-react";
 import { setupCanvas, useSize } from "../../ui/canvas";
 import { formatNumber } from "../../ui/controls";
-import { beginLesson, nextLesson, type LessonDescriptor } from "../../learn/lessons";
+import type { LessonDescriptor } from "../../learn/lessons";
 import { useLearn } from "../../learn/store";
+import { useLessonNext, type NextMove } from "./next";
 import { STAGES, findAnswer, knobs, type Stage } from "./stages";
 import { addNeuron, descentStep, error, fitNeuron, forward, gradients, initParams, newTrainer, plateaued, sigmoid, trainStep, type Params, type Trainer } from "./tinynet";
 
@@ -66,22 +67,14 @@ function weightCount(stage: Stage): number {
   return hidden * (bias ? 2 : 1) + (sumOut ? 0 : hidden) + (bias && !sumOut && !keepC ? 1 : 0);
 }
 
-interface NextMove {
-  /** The full label, in the outcome. */
-  label: string;
-  /** The short one, in place of the main button. */
-  short: string;
-  go: () => void;
-}
-
 /** Plays a hands-on lesson's stages in order, then offers the next lesson. */
 export function StageLesson({ lesson, compact }: { lesson: LessonDescriptor; compact: boolean }) {
   const stages = useMemo(() => (lesson.stages ?? []).map((id) => STAGES.find((s) => s.id === id)!).filter(Boolean), [lesson]);
-  const { stagesSeen, completed, markStage, complete } = useLearn();
+  const { stagesSeen, markStage, complete } = useLearn();
   const [at, setAt] = useState(() => Math.max(0, stages.findIndex((s) => !stagesSeen.includes(s.id))));
   const stage = stages[Math.min(at, stages.length - 1)];
   const final = at >= stages.length - 1;
-  const following = final ? nextLesson(lesson.id, [...completed, lesson.id]) : null;
+  const lessonNext = useLessonNext(lesson.id);
 
   const done = () => {
     markStage(stage.id);
@@ -89,11 +82,7 @@ export function StageLesson({ lesson, compact }: { lesson: LessonDescriptor; com
     if (stages.every((s) => seen.has(s.id))) complete(lesson.id);
   };
 
-  const next: NextMove | null = final
-    ? following
-      ? { label: `Next lesson: ${following.label}`, short: "Next lesson", go: () => beginLesson(following.id) }
-      : null
-    : { label: stage.next, short: "Next step", go: () => setAt(at + 1) };
+  const next: NextMove | null = final ? lessonNext : { label: stage.next, short: "Next step", go: () => setAt(at + 1) };
 
   return (
     <StageView
@@ -871,7 +860,7 @@ function Plot({
 const CONFETTI = ["#34d399", "#a3e635", "#fbbf24", "#f472b6", "#38bdf8", "#a99dff"];
 
 /** A burst of confetti and a "Solved!" badge over the plot; it clears itself. */
-function Celebration() {
+export function Celebration() {
   const [on, setOn] = useState(true);
   const pieces = useMemo(
     () =>

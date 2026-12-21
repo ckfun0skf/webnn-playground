@@ -1,5 +1,5 @@
-import { createRng } from "../../core/tensor";
-import type { DataTable } from "../../data/table";
+import { createRng } from "../core/tensor";
+import type { DataTable } from "./table";
 
 /**
  * Small example problems for people who have no data yet. They are generated (with a fixed

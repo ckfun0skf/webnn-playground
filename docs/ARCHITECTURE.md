@@ -11,9 +11,12 @@ The design goal is **easy extension**. A neural network is one component among m
 │ app/          shell · router · command bus · home gallery   │
 │ learn/        lesson tracks · coach overlay                 │
 ├──────────────────────────────────────────────────────────────┤
-│ experiments/  learn · model-builder · neural-lab ·           │
-│               optimizer-arena · transformer-lab · evolution  │
-│               (lazy plugins)                                 │
+│ experiments/  learn · lab · library (in the navigation)      │
+│               model-builder · neural-lab · optimizer-arena · │
+│               transformer-lab · evolution (opened by lessons)│
+├──────────────────────────────────────────────────────────────┤
+│ workflow/     component SDK · built-in components · graph ·  │
+│               runtime (gradient descent, neuroevolution)     │
 ├──────────────────────────────────────────────────────────────┤
 │ library/      assets (IndexedDB) · asset actions · converters│
 ├───────────────────────────┬──────────────────────────────────┤
@@ -87,8 +90,11 @@ experiments.register({
   tags: ["tag"],
   component: lazy(() => import("./my-experiment/MyExperiment")),
   preview: MyPreview,                   // optional animated card preview
+  lessonOnly: true,                     // optional: only Learn opens it
 });
 ```
+
+The navigation, the home page and the command palette list Learn, the Lab and the Library. The single-purpose tools (Model Builder, Neural Lab, Optimizer Arena, Transformer Lab, Neuroevolution) are `lessonOnly`: guided lessons open them inside Learn, and their routes still work.
 
 Each experiment follows the same conventions:
 
@@ -104,7 +110,8 @@ Each experiment follows the same conventions:
 
 | Folder | Core pieces |
 | --- | --- |
-| `learn/` | `Learn.tsx` (every subject and lesson in one place: hands-on lessons play here, guided ones open their tool with the coach), `stages.tsx` (the stages hands-on lessons play: each stage's problem, network, starting weights, and whether some weights fit the dots or none can; `mode` says how you work on it: drag the bars, follow the gradient arrows, step downhill with One step and Auto, or build the network a neuron at a time; `knobs` says which weights you drag, `findAnswer` finds the answer the way the stage teaches), `tinynet.ts` (a one-input network with hand-written backprop, plain gradient descent and Adam, small enough to show every weight; `fitNeuron` places one neuron's bend), `StageView.tsx` (story, plot, the bars you drag until the line turns green — let go on green to solve it — Reveal answer, One step and Auto, which give way to Next once solved, and the live network computing ŷ for the x you point at). Lessons and subjects are registered in `learn/catalog.ts`; a lesson has either `load` (guided) or `stages` (hands-on). `stages.test.ts` checks that every stage has an answer, or has none, as its story says. |
+| `lab/` | The workflow Lab (section 8a): `store.ts` (the workflow, its worker, training settings, charts), `Canvas.tsx` (drag components, wire output to input by drag or tap, tap a wire to remove it), `Inspector.tsx` (a component's settings, ports and code: built-in code is read-only with "Edit a copy of it"; your own code is editable), `RunPanel.tsx` (train by gradient descent or neuroevolution, then ask, write or replay), `connections.ts` (start a workflow from a library table, text or environment) |
+| `learn/` | `Learn.tsx` (every subject and lesson in one place, and every lesson plays here: hands-on lessons on their own page, guided ones host their tool under the coach, with a bar to pick another lesson or leave; Next is always the next lesson in the path), `BackpropLesson.tsx` + `backprop.ts` (a hands-on lesson with its own page, listed in `players.ts`: nudge each weight of a 1→2→1 network and watch the error, walk the error backward one multiply at a time, then pick which weight moves most on new examples), `stages.tsx` (the stages hands-on lessons play: each stage's problem, network, starting weights, and whether some weights fit the dots or none can; `mode` says how you work on it: drag the bars, follow the gradient arrows, step downhill with One step and Auto, or build the network a neuron at a time; `knobs` says which weights you drag, `findAnswer` finds the answer the way the stage teaches), `tinynet.ts` (a one-input network with hand-written backprop, plain gradient descent and Adam, small enough to show every weight; `fitNeuron` places one neuron's bend), `StageView.tsx` (story, plot, the bars you drag until the line turns green — let go on green to solve it — Reveal answer, One step and Auto, which give way to Next once solved, and the live network computing ŷ for the x you point at). Lessons and subjects are registered in `learn/catalog.ts`; a lesson has `load` (guided), `stages` (hands-on) or `player` (hands-on, its own page). `stages.test.ts` checks that every stage has an answer, or has none, as its story says. |
 | `model-builder/` | `methods.ts` (method plug-ins and the `Flow` contract: steps, current step, which are open, what blocks Next), `supervised.tsx` + `steps/` (table → network → train → use), `gpt/` (text → tokenizer → model sized from a device benchmark → train → run, `Inspector.tsx`), `trainer.ts` (`TabularTrainer`: main-thread training in per-frame time slices), `DataGrid.tsx` (virtualized editable table with spreadsheet paste), `ImportDialog.tsx` (CSV column roles), `GeneratorDialog.tsx` (examples from code), `library.ts` + `connections.ts` (its side of the library) |
 | `neural-lab/` | `engine.ts` (`LabSession`: model from the layer registry, ablation masks, regularization, gradient and update-ratio statistics, decision-grid traces), `runtime.ts` (frame loop), `store.ts` (config, URL sharing, run archive), views for the network, output, inspector and side panel |
 | `optimizer-arena/` | `functions.ts` (surfaces written once over an `Alg<V>` interface, evaluated with plain numbers for rendering and with tensors for gradients), `race.ts` (racers wrapping real registered optimizers), `Surface3D.tsx` (three.js via react-three-fiber), `Contour.tsx` (d3-contour) |
@@ -139,6 +146,42 @@ The library (`src/library/`) is the hub. Tools never call each other; they excha
 - Lesson steps live next to the tool they teach (`experiments/<id>/lessons.tsx`) and load lazily; `learn/catalog.ts` registers tracks and lessons. A track appears on the home page once it has a lesson.
 - `Coach.tsx` renders the spotlight and the card, navigates to the lesson's tool, and stores progress (`learn/store.ts`).
 
+## 8a. The workflow Lab (`src/workflow`)
+
+An AI in the Lab is a graph of **components**. Each one is a plain JavaScript module, the same shape whether it is built in or written by the user:
+
+```js
+export default {
+  label: "My layer",
+  category: "network",            // examples · language · network · goal · world · custom
+  summary: "What it does, in a line.",
+  inputs:  [{ name: "in",  type: "vectors" }],      // text · tokens · vectors · targets · image
+  outputs: [{ name: "out", type: "vectors" }],
+  props: { size: { kind: "number", label: "Neurons", default: 8, min: 1, max: 128 } },
+  wants: (props, outputsWanted) => ({}),           // optional: ask an input for a size
+  create({ props, inputs, nn }) {                  // inputs: what arrives (size, vocab, labels…)
+    const w = nn.param([inputs.in.size, props.size], "xavier");
+    const b = nn.param([props.size], "zeros");
+    return {
+      outputs: { out: { size: props.size } },
+      info: [`${inputs.in.size} → ${props.size}`],
+      forward: ({ in: x }) => ({ out: nn.act("tanh", nn.add(nn.matmul(x, w), b)) }),
+      // optional: learns ("both" | "gradient" | "evolution" | "none"), mutate(weights, random, rate, strength)
+    };
+  },
+};
+```
+
+- **`sdk.ts`** defines the contract: port types, prop kinds, the instance a component returns. A component can be a data source (`data`, `sample`), a layer (`forward`), a goal (`loss`, `answer`, `ask`/`decode` for writing), or a game world (`world`: an environment module from the Library or the templates, which calls the network and reports fitness).
+- **`toolkit.ts`** gives `create` its `nn`: tensor ops with autograd, `param`, `use(layer)` for the `core/nn` layers, activations, tokenizers (`text.build`) and table encoding. Every weight made through it is registered with the runtime.
+- **`graph.ts`** holds the workflow document and its rules: which wires fit (matching types, no cycles except a world's `loop` input, one wire per input), and the order to run components in.
+- **`runtime.ts`** builds the graph by calling `create` in order, then offers what the graph supports. A goal with a loss enables gradient descent (Adam, gradient clipping), and a world enables neuroevolution: the genome is the weights of every component that `learns` by evolution, mutated by each component's own `mutate` or by Gaussian noise, with tournament selection, uniform crossover and elites, and one seed per generation. A component with `learns: "none"`, such as the screen encoder, has no weights to evolve.
+- **Screens.** A world whose template has `screen: { width, height }` shows only pixels on its `screen` output (`image`) and reports fitness only when the game ends; the screen encoder turns those pixels into numbers for a network. `pixel-catch.environment.js` is the example.
+- **`worker.ts`** runs builds and training off the main thread (`protocol.ts`), loading user component code as a module from a blob URL. Code that fails to load becomes a component that reports the error on its node.
+- **`templates.ts`** has the starting workflows (examples → network → answers; a tiny GPT; evolve a Snake player; play from the screen) and **`sources.ts`** resolves the samples, corpora, environments and Library items a component's `source` prop can point at.
+
+`runtime.test.ts` trains each template end to end: examples, GPT, Snake, and pixels through the encoder.
+
 ## 8. Playground runtime and neuroevolution
 
 User-authored environments run in a dedicated Worker per evaluation (`playground/runtime`). The environment owns the simulation and calls `ctx.network.predict(inputs)`, `ctx.render(view)`, `ctx.report(metrics)`, `ctx.step()` and `ctx.finish({ fitness })`. The engine (`training/neuroevolution`) owns the population: tournament selection, elitism, uniform crossover, Gaussian mutation, and bounded concurrent evaluation.
@@ -165,7 +208,8 @@ The full environment contract is in [PLAYGROUND_API.md](PLAYGROUND_API.md). Envi
 | a way of learning in the Model Builder | `builderMethods.register({ id, label, method, icon, body, uses, useFlow, sources })`. `useFlow()` returns `{ steps, step, setStep, open, blocker }`; or give `route` to send the method to another tool. |
 | an example generator | Add a `*.generator.js` under `data/generators` and register it in `data/generators.ts`. |
 | a connection between tools | `assetActions.register({ id, label, icon, kinds, applies, run })` in the tool's `connections.ts`. |
-| a lesson | Guided: write its steps in `experiments/<id>/lessons.tsx`, tag the elements it points at with `data-tour`, and register it in `learn/catalog.ts` with `load`. Hands-on: add stages to `experiments/learn/stages.tsx` and register a lesson with `stages`. Both appear on the Learn page and the home page. |
+| a lesson | Guided: write its steps in `experiments/<id>/lessons.tsx`, tag the elements it points at with `data-tour`, and register it in `learn/catalog.ts` with `load`. Hands-on: add stages to `experiments/learn/stages.tsx` and register a lesson with `stages`, or write a page, list it in `experiments/learn/players.ts` and register a lesson with `player`. All appear on the Learn page and the home page. |
+| a Lab component | Built in: add a `*.component.js` under `workflow/components` and list it in `workflow/builtins.ts`. Users write their own in the Lab ("Write a new component" or "Edit a copy of it"). |
 | an experiment | Create a folder and register it (section 5). |
 
 ## 10. Deployment

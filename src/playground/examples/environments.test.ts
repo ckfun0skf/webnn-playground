@@ -6,8 +6,9 @@ import * as blank from "./blank.environment.js";
 import * as snake from "./snake.environment.js";
 import * as cartpole from "./cartpole.environment.js";
 import * as seeker from "./seeker.environment.js";
+import * as pixelCatch from "./pixel-catch.environment.js";
 
-const modules: Record<string, PlaygroundEnvironmentModule> = { blank, snake, cartpole, seeker } as never;
+const modules: Record<string, PlaygroundEnvironmentModule> = { blank, snake, cartpole, seeker, "pixel-catch": pixelCatch } as never;
 
 /** Runs one session with a fixed policy and returns the fitness the environment reports. */
 async function runSession(id: string, policy: (input: readonly number[], outputs: number) => number[]): Promise<PlaygroundSessionResult & { renders: number }> {
@@ -47,6 +48,20 @@ describe("environment modules", () => {
     // Push toward the side the pole leans to.
     const smart = await runSession("cartpole", (x) => (x[2] + 0.5 * x[3] > 0 ? [0, 1] : [1, 0]));
     expect(smart.fitness).toBeGreaterThan(fixed.fitness * 5);
+  });
+
+  it("pixel catch scores a player that follows the ball on the screen", async () => {
+    // Read the ball's column from the top rows of pixels and move the paddle under it.
+    const follow = (x: readonly number[]) => {
+      const W = 9;
+      const ball = x.slice(0, W * 9).findIndex((v) => v > 0) % W;
+      const paddle = x.slice(W * 9).findIndex((v) => v > 0) + 1;
+      return ball < paddle ? [1, 0, 0] : ball > paddle ? [0, 0, 1] : [0, 1, 0];
+    };
+    const still = await runSession("pixel-catch", () => [0, 1, 0]);
+    const chase = await runSession("pixel-catch", follow);
+    expect(chase.fitness).toBe(12);
+    expect(chase.fitness).toBeGreaterThan(still.fitness);
   });
 
   it("target seeker rewards steering toward the target", async () => {

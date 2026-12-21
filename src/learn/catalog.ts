@@ -59,6 +59,15 @@ basics("bias", "The bias", "Why every neuron has a number of its own.", 2, ["no-
 basics("activation", "Bending: activation functions", "Straight neurons only add up to straight lines. ReLU bends them.", 4, ["straight", "two-linear", "relu"]);
 basics("width", "More neurons, more bends", "Build a wave yourself, one neuron and one bend at a time.", 5, ["two-bends", "build"]);
 basics("descent", "Let the network learn", "Follow the arrows that point downhill, then let the network follow them itself.", 4, ["follow", "step", "wide"]);
+lessons.register({
+  id: "basics-backprop",
+  label: "Backpropagation",
+  track: "basics",
+  summary: "Nudge each weight, walk the error backward, and predict which weight a step moves most.",
+  minutes: 6,
+  experiment: "learn",
+  player: "backprop",
+});
 basics("classify", "Yes or no", "Turn the answer into a probability with a sigmoid.", 2, ["yes-no"]);
 
 lessons.register({
@@ -77,7 +86,7 @@ lessons.register({
   track: "supervised",
   summary: "See how layers of neurons carve up the plane.",
   minutes: 6,
-  experiment: "lab",
+  experiment: "neural",
   load: () => import("../experiments/neural-lab/lessons").then((m) => m.insideNetwork),
 });
 
@@ -87,7 +96,7 @@ lessons.register({
   track: "supervised",
   summary: "Catch a network memorizing its examples, then fix it.",
   minutes: 5,
-  experiment: "lab",
+  experiment: "neural",
   load: () => import("../experiments/neural-lab/lessons").then((m) => m.overfitting),
 });
 

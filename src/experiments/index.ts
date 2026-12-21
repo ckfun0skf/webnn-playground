@@ -1,10 +1,11 @@
 import { lazy } from "react";
-import { BookOpen, Dna, Library, Mountain, Network, Sparkles, Wand2 } from "lucide-react";
+import { BookOpen, Dna, Library, Mountain, Network, Sparkles, Wand2, Workflow } from "lucide-react";
 import { experiments } from "../app/experiments";
-import { ArenaPreview, BuilderPreview, LearnPreview, EvolutionPreview, LabPreview, LibraryPreview, TransformerPreview } from "./previews";
+import { ArenaPreview, BuilderPreview, LearnPreview, EvolutionPreview, LabPreview, LibraryPreview, TransformerPreview, WorkflowPreview } from "./previews";
 // What each tool can do with saved assets (light: heavy modules load on use).
 import "./model-builder/connections";
 import "./evolution/connections";
+import "./lab/connections";
 
 /*
  * Experiment plugins. Each entry is lazily loaded, appears in the nav, the home gallery
@@ -24,6 +25,18 @@ experiments.register({
 });
 
 experiments.register({
+  id: "lab",
+  label: "Lab",
+  shortLabel: "Lab",
+  tagline: "Build an AI from components — examples, tokenizer, transformer, neural network, a game world — wire them up and train it. Every component is code you can read, copy and write.",
+  icon: Workflow,
+  accent: "#8b7bff",
+  tags: ["workflow", "components", "GPT", "neuroevolution", "your code"],
+  component: lazy(() => import("./lab/Lab")),
+  preview: WorkflowPreview,
+});
+
+experiments.register({
   id: "builder",
   label: "Model Builder",
   shortLabel: "Build",
@@ -33,18 +46,20 @@ experiments.register({
   tags: ["guided", "your data", "CSV", "supervised", "GPT"],
   component: lazy(() => import("./model-builder/ModelBuilder")),
   preview: BuilderPreview,
+  lessonOnly: true,
 });
 
 experiments.register({
-  id: "lab",
+  id: "neural",
   label: "Neural Lab",
-  shortLabel: "Lab",
+  shortLabel: "Neural",
   tagline: "Build an MLP, train it live, and watch every neuron carve up the plane.",
   icon: Network,
   accent: "#8b7bff",
   tags: ["MLP", "backprop", "gradients", "ablation"],
   component: lazy(() => import("./neural-lab/NeuralLab")),
   preview: LabPreview,
+  lessonOnly: true,
 });
 
 experiments.register({
@@ -57,6 +72,7 @@ experiments.register({
   tags: ["optimization", "loss landscape", "3D"],
   component: lazy(() => import("./optimizer-arena/Arena")),
   preview: ArenaPreview,
+  lessonOnly: true,
 });
 
 experiments.register({
@@ -69,6 +85,7 @@ experiments.register({
   tags: ["GPT", "attention", "embeddings", "Web Worker"],
   component: lazy(() => import("./transformer-lab/TransformerLab")),
   preview: TransformerPreview,
+  lessonOnly: true,
 });
 
 experiments.register({
@@ -81,6 +98,7 @@ experiments.register({
   tags: ["genetic algorithm", "Web Workers", "WebNN", "custom environments"],
   component: lazy(() => import("./evolution/Evolution")),
   preview: EvolutionPreview,
+  lessonOnly: true,
 });
 
 experiments.register({
