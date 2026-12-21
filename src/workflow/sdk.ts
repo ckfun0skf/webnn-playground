@@ -28,17 +28,29 @@ export interface PortDef {
 
 export type PropValue = number | string | boolean;
 
-export type PropDef =
-  | { kind: "number"; label: string; default: number; min: number; max: number; step?: number; log?: boolean; hint?: string }
-  | { kind: "select"; label: string; default: string; options: { value: string; label: string }[]; hint?: string }
-  | { kind: "boolean"; label: string; default: boolean; hint?: string }
-  | { kind: "text"; label: string; default: string; multiline?: boolean; hint?: string }
+/**
+ * A setting of a component, which the code defines and each copy of it on the canvas keeps its
+ * own value of. The Lab draws a field for it; `card: true` also shows it on the component's card.
+ */
+export type PropDef = (
+  | { kind: "number"; label: string; default: number; min: number; max: number; step?: number; log?: boolean }
+  | { kind: "select"; label: string; default: string; options: { value: string; label: string }[] }
+  | { kind: "boolean"; label: string; default: boolean }
+  | { kind: "text"; label: string; default: string; multiline?: boolean }
+  /** A colour, as "#rrggbb". */
+  | { kind: "color"; label: string; default: string }
   /**
    * Data the Lab looks up for the component before it is built: an example table, a text, or
    * a world's code, from the built-in ones or the Library. The prop's value is the choice's id;
    * `create` receives the data itself in `data[propName]`.
    */
-  | { kind: "source"; label: string; source: SourceKind; default: string; hint?: string };
+  | { kind: "source"; label: string; source: SourceKind; default: string }
+) & {
+  /** A line under the field explaining it. */
+  hint?: string;
+  /** Show the value on the component's card on the canvas. */
+  card?: boolean;
+};
 
 export type SourceKind = "table" | "text" | "world";
 

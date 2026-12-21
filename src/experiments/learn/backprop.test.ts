@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXAMPLE, NUDGE, ROUNDS, START, WEIGHTS, nudgeEffect, pass, roundStarts, slopeOf, steepest, update, weightName, afterOf, inputOf } from "./backprop";
+import { EXAMPLE, FINALE, FINALE_GOAL, FINALE_RATE, NUDGE, ROUNDS, START, WEIGHTS, averageMiss, batchGrad, nudgeEffect, nudgeMiss, pass, roundStarts, slopeOf, steepest, update, weightName, afterOf, inputOf } from "./backprop";
 
 describe("backprop lesson", () => {
   const ps = pass(START, EXAMPLE.x, EXAMPLE.y);
@@ -38,5 +38,22 @@ describe("backprop lesson", () => {
       const before = pass(starts[k], r.x, r.y);
       expect(pass(update(starts[k], before.grad), r.x, r.y).error).toBeLessThan(before.error);
     });
+  });
+
+  it("wiggling ranks the knobs the same way the slopes do", () => {
+    const byWiggle = [...WEIGHTS].sort((a, b) => Math.abs(nudgeMiss(START, b, EXAMPLE.x, EXAMPLE.y)) - Math.abs(nudgeMiss(START, a, EXAMPLE.x, EXAMPLE.y))).map(weightName);
+    const bySlope = [...WEIGHTS].sort((a, b) => Math.abs(slopeOf(ps, b)) - Math.abs(slopeOf(ps, a))).map(weightName);
+    expect(byWiggle.slice(0, 4)).toEqual(bySlope.slice(0, 4));
+  });
+
+  it("learns the last step's examples by itself, in about a hundred steps", () => {
+    let p = START;
+    let steps = 0;
+    while (averageMiss(p, FINALE) > FINALE_GOAL && steps < 400) {
+      p = update(p, batchGrad(p, FINALE), FINALE_RATE);
+      steps += 1;
+    }
+    expect(averageMiss(START, FINALE)).toBeGreaterThan(0.5);
+    expect(steps).toBeLessThan(150);
   });
 });

@@ -63,8 +63,8 @@ lessons.register({
   id: "basics-backprop",
   label: "Backpropagation",
   track: "basics",
-  summary: "Nudge each weight, walk the error backward, and predict which weight a step moves most.",
-  minutes: 6,
+  summary: "Wiggle the knobs, send the blame back, guess which knob turns most, then watch it learn.",
+  minutes: 7,
   experiment: "learn",
   player: "backprop",
 });

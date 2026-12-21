@@ -28,6 +28,7 @@ export function Inspector() {
         <h3>{s?.label ?? "Missing component"}</h3>
         <p>{s?.summary}</p>
       </div>
+      <TextField label="Name" placeholder={s?.label} value={node.name ?? ""} onCommit={(v) => useLab.getState().rename(node.id, v)} />
       {r?.error && (
         <p className="wf-insp-error">
           <TriangleAlert size={13} />
@@ -98,17 +99,30 @@ function PropField({ def, value, onChange }: { def: PropDef; value: PropValue; o
   if (def.kind === "boolean") return <Toggle label={def.label} value={Boolean(value)} onChange={onChange} hint={def.hint} />;
   if (def.kind === "select") return <Select label={def.label} value={String(value)} options={def.options} onChange={onChange} />;
   if (def.kind === "source") return <Select label={def.label} value={String(value)} options={sourceOptions(def.source, library)} onChange={onChange} />;
-  return <TextField label={def.label} hint={def.hint} value={String(value)} onCommit={onChange} />;
+  if (def.kind === "color")
+    return (
+      <label className="wf-color-field">
+        <span>{def.label}</span>
+        <input type="color" value={String(value)} onChange={(e) => onChange(e.target.value)} />
+        {def.hint && <small>{def.hint}</small>}
+      </label>
+    );
+  return <TextField label={def.label} hint={def.hint} value={String(value)} onCommit={onChange} multiline={def.kind === "text" && def.multiline} />;
 }
 
 /** Text that applies when you finish typing (Enter or leaving the field), not on every key. */
-function TextField({ label, hint, value, onCommit }: { label: string; hint?: string; value: string; onCommit: (v: string) => void }) {
+function TextField({ label, hint, value, placeholder, multiline, onCommit }: { label: string; hint?: string; value: string; placeholder?: string; multiline?: boolean; onCommit: (v: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
+  const done = () => draft !== value && onCommit(draft);
   return (
     <label className="wf-text-field">
       <span>{label}</span>
-      <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft !== value && onCommit(draft)} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+      {multiline ? (
+        <textarea className="input" rows={4} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={done} />
+      ) : (
+        <input className="input" value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+      )}
       {hint && <small>{hint}</small>}
     </label>
   );
@@ -174,7 +188,7 @@ function CodeSection({ type, nodeId, custom }: { type: string; nodeId: string; c
 }
 
 /** Nothing selected: what the workflow is, and where to start. */
-function Overview() {
+export function Overview() {
   const { report, flow } = useLab();
   const broken = report ? Object.values(report.nodes).filter((n) => n.error).length : 0;
   return (

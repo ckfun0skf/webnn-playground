@@ -10,6 +10,8 @@ export interface NodeDoc {
   id: string;
   /** A built-in component's id, or `custom:<id>` for one written in the workflow. */
   type: string;
+  /** Your name for this copy of the component, shown on its card instead of the component's. */
+  name?: string;
   props: Record<string, PropValue>;
   x: number;
   y: number;
