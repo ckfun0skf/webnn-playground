@@ -425,3 +425,42 @@
 [data-layout="compact"] .stage:has(.builder-foot) ~ .coach-pill {
   bottom: calc(70px + 56px + env(safe-area-inset-bottom));
 }
+
+.basics-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(163, 230, 53, 0.3);
+  background: linear-gradient(90deg, rgba(163, 230, 53, 0.08), rgba(163, 230, 53, 0.02));
+  text-align: left;
+  color: var(--text-2);
+  transition: border-color 0.15s, background 0.15s;
+  --track: #a3e635;
+}
+
+.basics-entry:hover {
+  border-color: rgba(163, 230, 53, 0.6);
+}
+
+.basics-entry-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.basics-entry-text b {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.basics-entry-text small {
+  font-size: 12.5px;
+}
+
+.basics-entry > svg {
+  color: #a3e635;
+  flex-shrink: 0;
+}

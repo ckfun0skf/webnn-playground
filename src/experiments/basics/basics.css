@@ -1,0 +1,505 @@
+.basics {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  height: 100%;
+}
+
+.basics.compact {
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Path ------------------------------------------------------------- */
+
+.basics-path {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.basics-path::-webkit-scrollbar {
+  display: none;
+}
+
+.path-title {
+  display: grid;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.path-title b {
+  font-size: 13.5px;
+}
+
+.path-title span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.path-group {
+  display: grid;
+  gap: 5px;
+  flex-shrink: 0;
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+
+.path-problem {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.path-group.current .path-problem {
+  color: var(--text);
+}
+
+.path-steps {
+  display: flex;
+  gap: 6px;
+}
+
+.step {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--text-3);
+  border: 1px solid var(--line-2);
+  transition: all 0.15s;
+}
+
+.step:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+
+.step.done.solve {
+  color: var(--good);
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.step.done.stuck {
+  color: var(--warn);
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.08);
+}
+
+.step.current {
+  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 14px -2px var(--accent);
+}
+
+/* Body ------------------------------------------------------------- */
+
+.basics-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.basics-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.basics-side > * {
+  flex-shrink: 0;
+}
+
+.compact .basics-body {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+/* Story ------------------------------------------------------------ */
+
+.basics-story {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.story-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.story-problem {
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+.story-count {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.basics-story h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+
+.story-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.story-text b,
+.story-outcome b {
+  color: var(--text);
+}
+
+.math {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.story-outcome {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2);
+  animation: outcome-in 0.25s ease-out;
+}
+
+.story-outcome p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.story-outcome.solved {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.06);
+}
+
+.story-outcome.stuck {
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.06);
+}
+
+.outcome-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.solved .outcome-head {
+  color: var(--good);
+}
+
+.stuck .outcome-head {
+  color: var(--warn);
+}
+
+@keyframes outcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.story-back {
+  align-self: flex-start;
+}
+
+/* Plot ------------------------------------------------------------- */
+
+.basics-plot {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.plot-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.compact .plot-area {
+  flex: none;
+  height: min(62vw, 320px);
+}
+
+.plot-area canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.plot-legend {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  max-width: 70%;
+  font-size: 11px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.compact .plot-legend {
+  position: static;
+  max-width: none;
+  justify-content: flex-start;
+  padding: 0 12px;
+}
+
+.plot-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.plot-legend i {
+  display: inline-block;
+}
+
+.lg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.lg-line {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: #a99dff;
+  box-shadow: 0 0 6px #8b7bff;
+}
+
+.lg-miss {
+  width: 2px;
+  height: 12px;
+  background: #fb7185;
+}
+
+.lg-share {
+  width: 16px;
+  border-top: 2px dashed #f472b6;
+}
+
+/* Controls --------------------------------------------------------- */
+
+.basics-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.controls-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.learn-btn {
+  min-width: 118px;
+  justify-content: center;
+}
+
+.controls-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px 20px;
+}
+
+.mistakes {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mistakes-text {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.mistakes-text b {
+  font-family: var(--mono);
+  font-size: 15px;
+  color: var(--text);
+  min-width: 52px;
+}
+
+.mistakes-text b.solved {
+  color: var(--good);
+}
+
+.mistakes-text b.stuck {
+  color: var(--warn);
+}
+
+.mistakes-text small {
+  grid-column: 1 / -1;
+  font-size: 10.5px;
+}
+
+.mistakes canvas {
+  flex: 1;
+  min-width: 40px;
+  height: 34px;
+}
+
+/* Network ---------------------------------------------------------- */
+
+.basics-net {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.net-diagram {
+  width: 100%;
+  max-height: 300px;
+  padding: 4px 10px 0;
+}
+
+.net-diagram .node {
+  fill: var(--panel-solid);
+  stroke: var(--line-2);
+  stroke-width: 1.5;
+}
+
+.net-diagram .node.in {
+  stroke: var(--text-2);
+}
+
+.net-diagram .node.out {
+  stroke: #a99dff;
+  filter: drop-shadow(0 0 6px rgba(139, 123, 255, 0.6));
+}
+
+.net-diagram .node.hid {
+  stroke-width: 2;
+}
+
+.net-diagram .node-label {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  text-anchor: middle;
+  font-family: var(--font);
+}
+
+.net-diagram .w-label,
+.net-diagram .b-label {
+  fill: var(--text-2);
+  font-size: 10.5px;
+  font-family: var(--mono);
+  text-anchor: middle;
+}
+
+.net-formula {
+  padding: 6px 14px 14px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text);
+  text-align: center;
+}
+
+/* Finale ----------------------------------------------------------- */
+
+.basics-body.finale {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-y: auto;
+}
+
+.finale-card {
+  max-width: 560px;
+  width: 100%;
+  margin-top: 4vh;
+}
+
+.learned {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.learned li {
+  display: grid;
+  grid-template-columns: 16px 90px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.learned svg {
+  color: var(--good);
+}
+
+.learned b {
+  color: var(--text);
+}
+
+.finale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* The page title already names it on phones. */
+.compact .path-title {
+  display: none;
+}
+
+.compact .path-group:first-of-type {
+  padding-left: 0;
+  border-left: 0;
+}
