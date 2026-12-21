@@ -11,6 +11,7 @@ type StartMessage = {
   config: Record<string, unknown>;
   renderEnabled: boolean;
   reportEnabled: boolean;
+  traceEnabled?: boolean;
   inferenceBackend: "auto" | "npu" | "low-power" | "high-performance" | "webnn-cpu" | "javascript";
 };
 type IncomingMessage =
@@ -21,6 +22,7 @@ type OutgoingMessage =
   | { type: "backend"; backend: "webnn" | "javascript"; detail: string }
   | { type: "report"; metrics: Record<string, unknown> }
   | { type: "render"; view: unknown }
+  | { type: "trace"; input: number[]; output: number[] }
   | { type: "finish"; result: PlaygroundSessionResult }
   | { type: "cleanup-complete" }
   | { type: "incomplete" }
@@ -154,7 +156,9 @@ async function runSession(message: StartMessage): Promise<void> {
           if (!Array.isArray(input) || input.some((value) => !Number.isFinite(value))) {
             throw new Error("Network input must be an array of finite numbers.");
           }
-          return await predictor(input);
+          const output = await predictor(input);
+          if (message.traceEnabled) scope.postMessage({ type: "trace", input: [...input], output: [...output] });
+          return output;
         },
       },
       finish(result: PlaygroundSessionResult): Promise<void> {

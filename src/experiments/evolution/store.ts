@@ -63,6 +63,21 @@ export const useEvo = create<EvoState>((set) => ({
     }),
 }));
 
+/** Read a string array such as `inputLabels: ["a", "b"]` from environment source. */
+function stringsOf(source: string, key: string, count: number): string[] | undefined {
+  // Commented-out examples are not names.
+  const code = source.replace(/^\s*\/\/.*$/gm, "");
+  const body = new RegExp(`${key}\\s*:\\s*\\[([^\\]]*)\\]`).exec(code)?.[1];
+  if (body === undefined) return undefined;
+  const items = [...body.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1] ?? m[2]);
+  return items.length === count ? items : undefined;
+}
+
+/** Names the environment gives its inputs and outputs, when it gives one for each. */
+export function labelsOf(source: string, dims: { inputSize: number; outputSize: number }): { inputs?: string[]; outputs?: string[] } {
+  return { inputs: stringsOf(source, "inputLabels", dims.inputSize), outputs: stringsOf(source, "outputLabels", dims.outputSize) };
+}
+
 /** Read input/output sizes from the source's `playgroundDefinition`, falling back to the template. */
 export function dimensionsOf(source: string, templateId: string): { inputSize: number; outputSize: number } {
   const t = PLAYGROUND_TEMPLATES.find((x) => x.id === templateId)!;

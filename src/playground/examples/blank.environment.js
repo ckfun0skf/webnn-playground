@@ -10,6 +10,9 @@ export const playgroundDefinition = {
   version: 1,
   inputSize: 3,
   outputSize: 2,
+  // Optional names, shown on the live network when you watch the champion play:
+  // inputLabels: ["First", "Second", "Third"],
+  // outputLabels: ["Yes", "No"],
   parameters: [],
 };
 

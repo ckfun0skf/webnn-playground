@@ -17,6 +17,9 @@ export interface PlaygroundDefinition {
   version: number;
   inputSize: number;
   outputSize: number;
+  /** Optional names for what each input means and what each output does (shown when watching). */
+  inputLabels?: string[];
+  outputLabels?: string[];
   parameters: PlaygroundParameterDefinition[];
 }
 
@@ -71,4 +74,6 @@ export interface RunPlaygroundSessionOptions {
   signal?: AbortSignal;
   onReport?: (metrics: Record<string, unknown>) => void;
   onRender?: (view: unknown) => void;
+  /** Called with each network input and output; only sent when given. */
+  onTrace?: (input: number[], output: number[]) => void;
 }

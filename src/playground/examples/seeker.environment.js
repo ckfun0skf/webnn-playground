@@ -4,6 +4,8 @@ export const playgroundDefinition = {
   version: 1,
   inputSize: 6,
   outputSize: 2,
+  inputLabels: ["Target to the right", "Target ahead", "Target distance", "Room front-left", "Room ahead", "Room front-right"],
+  outputLabels: ["Turn right", "Turn left"],
   parameters: [
     { key: "maxSteps", label: "Maximum steps", type: "number", default: 400, min: 50, max: 5000, step: 50, description: "Length of one session." },
     { key: "randomSeed", label: "Random seed", type: "randomSeed", default: 3, description: "Shared target positions for every candidate in a generation." },

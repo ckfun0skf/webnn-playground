@@ -4,6 +4,8 @@ export const playgroundDefinition = {
   version: 1,
   inputSize: 4,
   outputSize: 2,
+  inputLabels: ["Cart position", "Cart speed", "Pole angle", "Pole spin"],
+  outputLabels: ["Push left", "Push right"],
   parameters: [
     { key: "maxSteps", label: "Maximum steps", type: "number", default: 500, min: 50, max: 5000, step: 50, description: "A session that balances this long ends with full marks." },
     { key: "randomSeed", label: "Random seed", type: "randomSeed", default: 7, description: "Shared starting wobble for every candidate in a generation." },

@@ -3,17 +3,19 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Code2, Cpu, Dices, Dna, Download, Eye, Library, Play, Settings2, Square, Trophy, X } from "lucide-react";
 import { useCommands } from "../../app/commands";
 import { createMLP, type MLPNetwork } from "../../core/model";
+import { traceMLP } from "../../core/engine";
 import { downloadNetworkFile, exportOnnxNetwork } from "../../core/model/io";
 import { createSeededRandom } from "../../playground/runtime/random";
 import { runPlaygroundSession } from "../../playground/runtime";
 import { PLAYGROUND_TEMPLATES } from "../../playground/templates";
 import { evaluationSeed, runNeuroevolution, type GenerationSummary, type NeuroevolutionConfig } from "../../training/neuroevolution";
-import { divergingCss, useSize } from "../../ui/canvas";
+import { useSize } from "../../ui/canvas";
 import { formatNumber, Panel, Segmented, Select, Slider, Stat, TipLabel, tipProps } from "../../ui/controls";
 import { Legend, LineChart } from "../../ui/LineChart";
 import { CompactPage, useCompact } from "../../ui/responsive";
 import { EnvironmentView } from "./EnvironmentView";
-import { dimensionsOf, HIDDEN_ORDER, HIDDEN_PRESETS, useEvo, WEBNN } from "./store";
+import { LiveNetwork } from "./LiveNetwork";
+import { dimensionsOf, HIDDEN_ORDER, HIDDEN_PRESETS, labelsOf, useEvo, WEBNN } from "./store";
 import { SaveButton } from "../../library/SaveButton";
 import { shapeOf } from "../../library/convert";
 import { championAsset, environmentAsset, fits, SeedPicker } from "./library";
@@ -22,37 +24,6 @@ import "./evolution.css";
 const CodeEditor = lazy(() => import("../../ui/CodeEditor"));
 
 /* ------------------------------------------------------------------ */
-
-function MLPGraph({ network }: { network: MLPNetwork }) {
-  const [wrap, size] = useSize<HTMLDivElement>();
-  const cols = [network.inputSize, ...network.layers.map((l) => l.units)];
-  const W = size.width;
-  const H = size.height;
-  const x = (i: number) => 14 + (i / (cols.length - 1)) * (W - 28);
-  const y = (i: number, j: number) => {
-    const n = cols[i];
-    const gap = Math.min(16, (H - 20) / Math.max(1, n - 1));
-    return H / 2 + (j - (n - 1) / 2) * gap;
-  };
-  let maxW = 1e-6;
-  for (const l of network.layers) for (const row of l.weights) for (const w of row) maxW = Math.max(maxW, Math.abs(w));
-  return (
-    <div ref={wrap} className="mlp-graph">
-      {W > 0 && (
-        <svg width={W} height={H}>
-          {network.layers.map((layer, li) =>
-            layer.weights.map((row, out) =>
-              row.map((w, inp) => (
-                <line key={`${li}-${out}-${inp}`} x1={x(li)} y1={y(li, inp)} x2={x(li + 1)} y2={y(li + 1, out)} stroke={divergingCss(w / maxW, 0.15 + 0.7 * Math.abs(w / maxW))} strokeWidth={0.4 + 2 * Math.abs(w / maxW)} />
-              )),
-            ),
-          )}
-          {cols.map((n, i) => Array.from({ length: n }, (_, j) => <circle key={`${i}-${j}`} cx={x(i)} cy={y(i, j)} r={3.2} fill="#0b0e16" stroke={i === 0 ? "#94a3b8" : i === cols.length - 1 ? "#34d399" : "#8b7bff"} strokeWidth={1.4} />))}
-        </svg>
-      )}
-    </div>
-  );
-}
 
 interface Run {
   history: GenerationSummary[];
@@ -84,6 +55,7 @@ export default function Evolution() {
   const s = useEvo();
   const t = PLAYGROUND_TEMPLATES.find((x) => x.id === s.template)!;
   const dims = useMemo(() => dimensionsOf(s.source, s.template), [s.source, s.template]);
+  const labels = useMemo(() => labelsOf(s.source, dims), [s.source, dims]);
   useEffect(() => useEvoProgress.setState({ template: s.template }), [s.template]);
   const seedFits = !!s.seed && fits(s.seed.network, dims);
   const networkShape = seedFits ? shapeOf(s.seed!.network) : `${dims.inputSize}→${[...HIDDEN_PRESETS[s.hidden], dims.outputSize].join("→")}`;
@@ -93,6 +65,8 @@ export default function Evolution() {
   const abort = useRef<AbortController | null>(null);
   const [replayView, setReplayView] = useState<unknown>(null);
   const [replaying, setReplaying] = useState(false);
+  /** Every layer's values for the champion's latest decision while it plays. */
+  const [thought, setThought] = useState<number[][] | null>(null);
   const replayAbort = useRef<AbortController | null>(null);
 
   // Throttled UI refresh while evolving.
@@ -119,8 +93,14 @@ export default function Evolution() {
     }
   };
 
+  const closeReplay = () => {
+    replayAbort.current?.abort("closed");
+    setReplayView(null);
+    setThought(null);
+  };
+
   const start = async () => {
-    replayAbort.current?.abort("Evolution started");
+    closeReplay();
     const controller = new AbortController();
     abort.current = controller;
     run.current = { history: [], generation: 0, evaluated: 0, best: null, views: new Map(), fitness: new Map(), error: null };
@@ -177,6 +157,7 @@ export default function Evolution() {
     const controller = new AbortController();
     replayAbort.current = controller;
     setReplaying(true);
+    setThought(null);
     useEvoProgress.setState((p) => ({ replays: p.replays + 1 }));
     try {
       await runPlaygroundSession({
@@ -187,6 +168,7 @@ export default function Evolution() {
         inferenceBackend: s.backend,
         signal: controller.signal,
         onRender: setReplayView,
+        onTrace: (input) => setThought(traceMLP(best.network, input)),
       });
     } catch {
       /* cancelled or failed; the last frame stays visible */
@@ -376,20 +358,56 @@ export default function Evolution() {
               <button className="icon-btn sm" onClick={() => void replay(true)} disabled={replaying} {...tipProps("Play on a new random board")}>
                 <Dices size={13} />
               </button>
-              {replayView ? (
-                <button className="icon-btn sm" onClick={() => { replayAbort.current?.abort("closed"); setReplayView(null); }} {...tipProps("Back to the network")}>
-                  <X size={13} />
-                </button>
-              ) : null}
             </span>
           </div>
-          <div className="champion-view">{replayView ? <EnvironmentView view={replayView} /> : <MLPGraph network={r.best.network} />}</div>
+          <div className="champion-view">
+            <LiveNetwork network={r.best.network} inputLabels={labels.inputs} outputLabels={labels.outputs} compact />
+          </div>
         </>
       ) : (
         <div className="empty-note">The best agent appears here once evolution starts.</div>
       )}
     </Panel>
   );
+
+  const out = thought?.at(-1);
+  const choice = out && labels.outputs ? labels.outputs[out.indexOf(Math.max(...out))] : null;
+  const theater =
+    r.best && replayView ? (
+      <div className="evo-theater">
+        <div className="theater-bar">
+          <Trophy size={14} className="theater-icon" />
+          <b>Champion</b>
+          <span className="mono muted">
+            gen {r.best.generation + 1} · fitness {formatNumber(r.best.fitness)}
+          </span>
+          <span className="spacer" />
+          {choice && (
+            <span className="theater-choice">
+              {compact ? "" : "Choosing "}
+              <b>{choice}</b>
+            </span>
+          )}
+          <button className="icon-btn sm" onClick={() => void replay()} disabled={replaying} aria-label="Replay" {...tipProps("Replay the episode that earned this score")}>
+            <Eye size={14} />
+          </button>
+          <button className="icon-btn sm" onClick={() => void replay(true)} disabled={replaying} aria-label="New board" {...tipProps("Play on a new random board")}>
+            <Dices size={14} />
+          </button>
+          <button className="icon-btn sm" onClick={closeReplay} aria-label="Close" {...tipProps("Stop watching")}>
+            <X size={14} />
+          </button>
+        </div>
+        <div className="theater-stage">
+          <div className="theater-game">
+            <EnvironmentView view={replayView} />
+          </div>
+          <div className="theater-brain">
+            <LiveNetwork network={r.best.network} values={thought} inputLabels={labels.inputs} outputLabels={labels.outputs} compact={compact} />
+          </div>
+        </div>
+      </div>
+    ) : null;
 
   if (compact) {
     return (
@@ -408,7 +426,7 @@ export default function Evolution() {
         }
         sections={[
           { id: "population", label: "Population", icon: Dna, render: () => <section className="panel evo-main">{population}</section> },
-          { id: "champion", label: "Champion", icon: Trophy, render: () => (<>{champion}{fitnessChart}</>) },
+          { id: "champion", label: "Champion", icon: Trophy, render: () => (theater ? <section className="panel evo-main">{theater}</section> : <>{champion}{fitnessChart}</>) },
           { id: "setup", label: "Setup", icon: Settings2, render: () => side },
           { id: "code", label: "Code", icon: Code2, render: () => codeEditor },
         ]}
@@ -448,7 +466,9 @@ export default function Evolution() {
       {side}
 
       <section className="panel evo-main">
-        {s.view === "code" ? (
+        {theater ? (
+          theater
+        ) : s.view === "code" ? (
           <div className="evo-code">
             <div className="evo-code-bar">
               <SaveButton key={s.source.length} label="Save code" tip="Save this environment to your library" make={() => environmentAsset(t.name, s.source, t.id)} />

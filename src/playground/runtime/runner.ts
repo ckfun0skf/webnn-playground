@@ -87,6 +87,8 @@ export function runPlaygroundSession(
         } catch (error) {
           fail(error instanceof Error ? error : new Error(String(error)));
         }
+      } else if (message.type === "trace") {
+        options.onTrace?.(message.input, message.output);
       } else if (message.type === "finish") {
         if (finishReceived) {
           fail(new Error("Environment called finish() more than once."));
@@ -125,6 +127,7 @@ export function runPlaygroundSession(
         config: options.config ?? {},
         renderEnabled: Boolean(options.onRender),
         reportEnabled: Boolean(options.onReport),
+        traceEnabled: Boolean(options.onTrace),
         inferenceBackend: options.inferenceBackend ?? "auto",
       } satisfies WorkerRequest);
     } catch (error) {
