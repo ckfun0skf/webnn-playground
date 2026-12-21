@@ -1,7 +1,7 @@
 import { lazy } from "react";
-import { Dna, Library, Mountain, Network, Sparkles, Sprout, Wand2 } from "lucide-react";
+import { BookOpen, Dna, Library, Mountain, Network, Sparkles, Wand2 } from "lucide-react";
 import { experiments } from "../app/experiments";
-import { ArenaPreview, BasicsPreview, BuilderPreview, EvolutionPreview, LabPreview, LibraryPreview, TransformerPreview } from "./previews";
+import { ArenaPreview, BuilderPreview, LearnPreview, EvolutionPreview, LabPreview, LibraryPreview, TransformerPreview } from "./previews";
 // What each tool can do with saved assets (light: heavy modules load on use).
 import "./model-builder/connections";
 import "./evolution/connections";
@@ -12,15 +12,15 @@ import "./evolution/connections";
  */
 
 experiments.register({
-  id: "basics",
-  label: "Neural Basics",
-  shortLabel: "Basics",
-  tagline: "Start from one neuron solving y = 2x. Hit each wall it can’t get past, find the fix, and grow it into a network.",
-  icon: Sprout,
+  id: "learn",
+  label: "Learn",
+  shortLabel: "Learn",
+  tagline: "Every subject in one place: grow one neuron into a network, then learn from examples, by evolution and to write.",
+  icon: BookOpen,
   accent: "#a3e635",
-  tags: ["first steps", "weights", "bias", "activation"],
-  component: lazy(() => import("./basics/Basics")),
-  preview: BasicsPreview,
+  tags: ["lessons", "first steps", "hands-on", "guided"],
+  component: lazy(() => import("./learn/Learn")),
+  preview: LearnPreview,
 });
 
 experiments.register({

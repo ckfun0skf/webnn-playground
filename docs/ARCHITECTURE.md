@@ -11,7 +11,7 @@ The design goal is **easy extension**. A neural network is one component among m
 │ app/          shell · router · command bus · home gallery   │
 │ learn/        lesson tracks · coach overlay                 │
 ├──────────────────────────────────────────────────────────────┤
-│ experiments/  basics · model-builder · neural-lab ·          │
+│ experiments/  learn · model-builder · neural-lab ·           │
 │               optimizer-arena · transformer-lab · evolution  │
 │               (lazy plugins)                                 │
 ├──────────────────────────────────────────────────────────────┤
@@ -104,7 +104,7 @@ Each experiment follows the same conventions:
 
 | Folder | Core pieces |
 | --- | --- |
-| `basics/` | `stages.tsx` (the path from one neuron to a network: each stage's problem, network, starting weights, and whether it solves the problem or gets stuck; add stages here), `tinynet.ts` (a one-input network with hand-written backprop and Adam, small enough to show every weight), `Basics.tsx` (plot, diagram, controls, story). `stages.test.ts` checks every stage solves or gets stuck as its story says. |
+| `learn/` | `Learn.tsx` (every subject and lesson in one place: hands-on lessons play here, guided ones open their tool with the coach), `stages.tsx` (the stages hands-on lessons play: each stage's problem, network, starting weights, and whether it solves the problem or gets stuck), `tinynet.ts` (a one-input network with hand-written backprop and Adam, small enough to show every weight), `StageView.tsx` (story, plot, the live network computing ŷ for the x you point at, controls). Lessons and subjects are registered in `learn/catalog.ts`; a lesson has either `load` (guided) or `stages` (hands-on). `stages.test.ts` checks every stage solves or gets stuck as its story says. |
 | `model-builder/` | `methods.ts` (method plug-ins and the `Flow` contract: steps, current step, which are open, what blocks Next), `supervised.tsx` + `steps/` (table → network → train → use), `gpt/` (text → tokenizer → model sized from a device benchmark → train → run, `Inspector.tsx`), `trainer.ts` (`TabularTrainer`: main-thread training in per-frame time slices), `DataGrid.tsx` (virtualized editable table with spreadsheet paste), `ImportDialog.tsx` (CSV column roles), `GeneratorDialog.tsx` (examples from code), `library.ts` + `connections.ts` (its side of the library) |
 | `neural-lab/` | `engine.ts` (`LabSession`: model from the layer registry, ablation masks, regularization, gradient and update-ratio statistics, decision-grid traces), `runtime.ts` (frame loop), `store.ts` (config, URL sharing, run archive), views for the network, output, inspector and side panel |
 | `optimizer-arena/` | `functions.ts` (surfaces written once over an `Alg<V>` interface, evaluated with plain numbers for rendering and with tensors for gradients), `race.ts` (racers wrapping real registered optimizers), `Surface3D.tsx` (three.js via react-three-fiber), `Contour.tsx` (d3-contour) |
@@ -165,7 +165,7 @@ The full environment contract is in [PLAYGROUND_API.md](PLAYGROUND_API.md). Envi
 | a way of learning in the Model Builder | `builderMethods.register({ id, label, method, icon, body, uses, useFlow, sources })`. `useFlow()` returns `{ steps, step, setStep, open, blocker }`; or give `route` to send the method to another tool. |
 | an example generator | Add a `*.generator.js` under `data/generators` and register it in `data/generators.ts`. |
 | a connection between tools | `assetActions.register({ id, label, icon, kinds, applies, run })` in the tool's `connections.ts`. |
-| a lesson | Write its steps in `experiments/<id>/lessons.tsx`, tag the elements it points at with `data-tour`, and register it in `learn/catalog.ts`. |
+| a lesson | Guided: write its steps in `experiments/<id>/lessons.tsx`, tag the elements it points at with `data-tour`, and register it in `learn/catalog.ts` with `load`. Hands-on: add stages to `experiments/learn/stages.tsx` and register a lesson with `stages`. Both appear on the Learn page and the home page. |
 | an experiment | Create a folder and register it (section 5). |
 
 ## 10. Deployment

@@ -3,16 +3,9 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, GraduationCap, Pa
 import { navigate, useRoute } from "../app/router";
 import { experiments } from "../app/experiments";
 import { openCompactSection, useCompact } from "../ui/responsive";
-import { lessons, lessonsOf, tracks, type LessonDescriptor, type LessonStep } from "./lessons";
+import { beginLesson, lessons, nextLesson, tracks, type LessonDescriptor, type LessonStep } from "./lessons";
 import { useLearn } from "./store";
 import "./learn.css";
-
-/** The lesson to suggest after this one: next in its track, else the first unfinished one. */
-export function nextLesson(id: string, completed: string[]): LessonDescriptor | null {
-  const all = tracks.list().flatMap((t) => lessonsOf(t.id));
-  const i = all.findIndex((l) => l.id === id);
-  return all.slice(i + 1).find((l) => !completed.includes(l.id)) ?? all.find((l) => l.id !== id && !completed.includes(l.id)) ?? null;
-}
 
 /** Live screen rectangle of the element tagged `data-tour={target}`. */
 function useTargetRect(target: string | undefined): DOMRect | null {
@@ -45,7 +38,7 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
   const [done, setDone] = useState(false);
   const route = useRoute();
   const compact = useCompact();
-  const { go, finish, exit, start, minimized, setMinimized, completed } = useLearn();
+  const { go, finish, exit, minimized, setMinimized, completed } = useLearn();
   const track = tracks.get(lesson.track);
   const s = steps?.[step];
   const where = s?.experiment ?? lesson.experiment;
@@ -54,7 +47,7 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
   const card = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    lesson.load().then(setSteps, () => setFailed(true));
+    lesson.load?.().then(setSteps, () => setFailed(true));
   }, [lesson]);
 
   // Opening a step takes the learner to the right place and prepares it.
@@ -146,7 +139,7 @@ function CoachCard({ lesson, step }: { lesson: LessonDescriptor; step: number })
                   className="btn primary"
                   onClick={() => {
                     finish();
-                    start(next.id);
+                    beginLesson(next.id);
                   }}
                 >
                   Next: {next.label}
@@ -211,6 +204,7 @@ function currentPath(): string {
 
 export function Coach() {
   const active = useLearn((s) => s.active);
-  if (!active || !lessons.has(active.id)) return null;
+  // Hands-on lessons play on the Learn page, not in the coach.
+  if (!active || !lessons.has(active.id) || !lessons.get(active.id).load) return null;
   return <CoachCard key={active.id} lesson={lessons.get(active.id)} step={active.step} />;
 }

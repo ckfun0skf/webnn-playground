@@ -1,10 +1,19 @@
-import { Dna, GraduationCap, Mountain, Sparkles } from "lucide-react";
+import { Dna, GraduationCap, Mountain, Sparkles, Sprout } from "lucide-react";
 import { lessons, tracks } from "./lessons";
 
 /*
  * The learning path: one track per way machines learn. Lesson steps live next to their
  * experiment (`experiments/<id>/lessons.tsx`) and load only when a lesson starts.
  */
+
+tracks.register({
+  id: "basics",
+  label: "From one neuron",
+  method: "Neural network basics",
+  summary: "Start from one neuron and grow it into a network, one problem at a time.",
+  icon: Sprout,
+  color: "#a3e635",
+});
 
 tracks.register({
   id: "supervised",
@@ -41,6 +50,15 @@ tracks.register({
   icon: Sparkles,
   color: "#f472b6",
 });
+
+const basics = (id: string, label: string, summary: string, minutes: number, stages: string[]) =>
+  lessons.register({ id: `basics-${id}`, label, track: "basics", summary, minutes, experiment: "learn", stages });
+
+basics("neuron", "One neuron", "Fit y = 2x by finding a single weight.", 2, ["neuron"]);
+basics("bias", "The bias", "Why every neuron has a number of its own.", 2, ["no-bias", "bias"]);
+basics("activation", "Bending: activation functions", "Straight neurons only add up to straight lines. ReLU bends them.", 4, ["straight", "two-linear", "relu"]);
+basics("width", "More neurons, more bends", "Follow a wave by giving the network more neurons.", 3, ["two-bends", "wide"]);
+basics("classify", "Yes or no", "Turn the answer into a probability with a sigmoid.", 2, ["yes-no"]);
 
 lessons.register({
   id: "first-model",

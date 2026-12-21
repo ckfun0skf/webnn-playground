@@ -6,10 +6,13 @@ export interface Route {
   query: URLSearchParams;
 }
 
+/** Pages that moved: old links still land in the right place. */
+const MOVED: Record<string, string> = { basics: "learn" };
+
 function parse(): Route {
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [path, query = ""] = raw.split("?");
-  return { path, query: new URLSearchParams(query) };
+  return { path: MOVED[path] ?? path, query: new URLSearchParams(query) };
 }
 
 let current = parse();
