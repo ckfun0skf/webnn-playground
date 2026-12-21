@@ -10,6 +10,8 @@ export type WorkerRequest =
       config: Record<string, unknown>;
       renderEnabled: boolean;
       reportEnabled: boolean;
+      /** Post every network call's input and output (for watching an agent think). */
+      traceEnabled?: boolean;
       inferenceBackend: "auto" | "npu" | "low-power" | "high-performance" | "webnn-cpu" | "javascript";
     }
   | { type: "finish-ack" }
@@ -19,6 +21,7 @@ export type WorkerMessage =
   | { type: "backend"; backend: "webnn" | "javascript"; detail: string }
   | { type: "report"; metrics: Record<string, unknown> }
   | { type: "render"; view: unknown }
+  | { type: "trace"; input: number[]; output: number[] }
   | { type: "finish"; result: PlaygroundSessionResult }
   | { type: "cleanup-complete" }
   | { type: "incomplete" }

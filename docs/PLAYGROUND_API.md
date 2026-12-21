@@ -13,12 +13,17 @@ export const playgroundDefinition = {
   version: 1,
   inputSize: 11,
   outputSize: 3,
+  // Optional: one name per input and output. Watching the champion labels its live network with them.
+  inputLabels: ["Danger ahead", "Danger right", "Danger left", "Heading up", "Heading right", "Heading down", "Heading left", "Food is left", "Food is right", "Food is up", "Food is down"],
+  outputLabels: ["Go straight", "Turn right", "Turn left"],
   parameters: [
     { key: "maxStepWithoutApple", label: "Maximum steps without an apple", type: "number", default: 144, min: 1, max: 10000 },
     { key: "randomSeed", label: "Random seed", type: "randomSeed", default: 42 }
   ]
 };
 ```
+
+`inputLabels` and `outputLabels` are used only when there is exactly one name per input or output.
 
 ```js
 export async function sessionStart(ctx) {

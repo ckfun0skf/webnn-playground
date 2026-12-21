@@ -37,6 +37,8 @@ if (typeof window !== "undefined") {
     { capture: true, passive: true },
   );
   window.addEventListener("pointermove", (e) => (lastPointer = e.pointerType), { capture: true, passive: true });
+  // A tooltip belongs to the page that showed it.
+  window.addEventListener("hashchange", () => useTip.getState().hide());
 }
 
 export function TooltipHost() {

@@ -42,6 +42,17 @@ export function compileMLP(network: MLPNetwork): Predictor {
   };
 }
 
+/** Every layer's values for one input: the input itself, then each layer's output. */
+export function traceMLP(network: MLPNetwork, input: readonly number[]): number[][] {
+  const values: number[][] = [Array.from(input)];
+  for (const layer of network.layers) {
+    const prev = values[values.length - 1];
+    const sums = layer.weights.map((row, j) => row.reduce((sum, w, i) => sum + w * (prev[i] ?? 0), layer.useBias !== false ? layer.biases[j] : 0));
+    values.push(applyActivation(sums, layer.activation));
+  }
+  return values;
+}
+
 export function predictMLP(network: MLPNetwork, input: readonly number[]): number[] {
   return compileMLP(network)(input);
 }

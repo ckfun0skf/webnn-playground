@@ -4,6 +4,8 @@ export const playgroundDefinition = {
   version: 1,
   inputSize: 11,
   outputSize: 3,
+  inputLabels: ["Danger ahead", "Danger right", "Danger left", "Heading up", "Heading right", "Heading down", "Heading left", "Food is left", "Food is right", "Food is up", "Food is down"],
+  outputLabels: ["Go straight", "Turn right", "Turn left"],
   parameters: [
     { key: "maxStepWithoutApple", label: "Maximum steps without an apple", type: "number", default: 144, min: 1, max: 10000, step: 1, description: "End the session after this many consecutive steps without eating an apple." },
     { key: "randomSeed", label: "Random seed", type: "randomSeed", default: 42, description: "Shared environment seed. Training uses the same resolved seed for every candidate in a generation." },
