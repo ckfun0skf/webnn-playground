@@ -15,6 +15,8 @@ export interface NetSpec {
   bias: boolean;
   /** "sigmoid" squashes the answer into 0…1 (a probability). */
   output: "linear" | "sigmoid";
+  /** The output just adds up the hidden neurons: every v stays 1 and c stays 0. */
+  sumOut?: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ export function initParams(spec: NetSpec, seed: number, given?: Partial<Params>)
   const p: Params = {
     w: Array.from({ length: n }, () => r(1)),
     b: Array.from({ length: n }, () => (spec.bias ? r(spec.hidden ? 2.5 : 1) : 0)),
-    v: Array.from({ length: spec.hidden }, () => r(0.8)),
+    v: Array.from({ length: spec.hidden }, () => (spec.sumOut ? 1 : r(0.8))),
     c: 0,
   };
   return { ...p, ...structuredClone(given ?? {}) };
@@ -128,6 +130,7 @@ export function trainStep(spec: NetSpec, p: Params, tr: Trainer, data: Point[], 
     });
   update("w");
   if (spec.bias) update("b");
+  if (spec.sumOut) return;
   update("v");
   if (spec.hidden && spec.bias) {
     tr.m.c = b1 * tr.m.c + (1 - b1) * g.c;
