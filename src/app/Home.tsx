@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { ArrowRight, Check, Play } from "lucide-react";
+import { ArrowRight, Check, Play, Sprout } from "lucide-react";
+import { STAGES } from "../experiments/basics/stages";
 import { lessonsOf, tracks } from "../learn/lessons";
 import { useLearn } from "../learn/store";
 import { experiments } from "./experiments";
@@ -79,6 +80,29 @@ function NeuralBackdrop() {
   return <canvas ref={ref} className="home-backdrop" />;
 }
 
+/** The hands-on path from one neuron to a network (the Neural Basics page). */
+function BasicsEntry() {
+  let seen = 0;
+  try {
+    seen = (JSON.parse(localStorage.getItem("webnn-playground/basics") ?? "{}") as { seen?: string[] }).seen?.length ?? 0;
+  } catch {
+    /* no progress yet */
+  }
+  return (
+    <button className="basics-entry" onClick={() => navigate("basics")}>
+      <span className="track-icon">
+        <Sprout size={17} />
+      </span>
+      <span className="basics-entry-text">
+        <b>{seen >= STAGES.length ? "From one neuron to a network" : seen ? "Continue: from one neuron to a network" : "New to neural networks? Start from one neuron"}</b>
+        <small>Solve y = 2x with a single neuron, hit what it can’t do, fix it, and grow it into a network.</small>
+      </span>
+      <span className="lesson-min">{seen >= STAGES.length ? "All done" : seen ? `${seen} of ${STAGES.length} done` : `${STAGES.length} steps`}</span>
+      <ArrowRight size={16} />
+    </button>
+  );
+}
+
 /** Step-by-step lessons, one track per way machines learn. */
 function LearningPath() {
   const { active, completed, start } = useLearn();
@@ -99,6 +123,7 @@ function LearningPath() {
           </button>
         )}
       </div>
+      <BasicsEntry />
       <div className="track-grid">
         {tracks.list().map((t) => {
           const Icon = t.icon;

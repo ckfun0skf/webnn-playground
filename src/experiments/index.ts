@@ -1,7 +1,7 @@
 import { lazy } from "react";
-import { Dna, Library, Mountain, Network, Sparkles, Wand2 } from "lucide-react";
+import { Dna, Library, Mountain, Network, Sparkles, Sprout, Wand2 } from "lucide-react";
 import { experiments } from "../app/experiments";
-import { ArenaPreview, BuilderPreview, EvolutionPreview, LabPreview, LibraryPreview, TransformerPreview } from "./previews";
+import { ArenaPreview, BasicsPreview, BuilderPreview, EvolutionPreview, LabPreview, LibraryPreview, TransformerPreview } from "./previews";
 // What each tool can do with saved assets (light: heavy modules load on use).
 import "./model-builder/connections";
 import "./evolution/connections";
@@ -10,6 +10,18 @@ import "./evolution/connections";
  * Experiment plugins. Each entry is lazily loaded, appears in the nav, the home gallery
  * and the command palette. To add one: build a page component and register it here.
  */
+
+experiments.register({
+  id: "basics",
+  label: "Neural Basics",
+  shortLabel: "Basics",
+  tagline: "Start from one neuron solving y = 2x. Hit each wall it can’t get past, find the fix, and grow it into a network.",
+  icon: Sprout,
+  accent: "#a3e635",
+  tags: ["first steps", "weights", "bias", "activation"],
+  component: lazy(() => import("./basics/Basics")),
+  preview: BasicsPreview,
+});
 
 experiments.register({
   id: "builder",

@@ -183,6 +183,7 @@ function Preview({ draw }: { draw: (ctx: CanvasRenderingContext2D, w: number, h:
 }
 
 export const LabPreview = () => <Preview draw={drawLab} />;
+export const BasicsPreview = () => <Preview draw={drawBasics} />;
 export const ArenaPreview = () => <Preview draw={drawArena} />;
 export const TransformerPreview = () => <Preview draw={drawTransformer} />;
 export const EvolutionPreview = () => <Preview draw={drawEvolution} />;
@@ -282,3 +283,44 @@ function drawLibrary(ctx: CanvasRenderingContext2D, w: number, h: number, t: num
 }
 
 export const LibraryPreview = () => <Preview draw={drawLibrary} />;
+
+/** A line that learns to bend: a straight neuron turning into two ReLU ramps on V-shaped dots. */
+function drawBasics(ctx: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  const cx = w / 2;
+  const base = h * 0.78;
+  const s = Math.min(w, h * 1.6) * 0.16;
+  const bend = 0.5 - 0.5 * Math.cos(t * 0.7);
+  const curve = (x: number) => Math.abs(x) * bend + 1.2 * (1 - bend);
+  const P = (x: number, y: number): [number, number] => [cx + x * s * 1.1, base - y * s];
+  ctx.strokeStyle = "rgba(148,163,184,0.18)";
+  ctx.beginPath();
+  ctx.moveTo(...P(-2.6, 0));
+  ctx.lineTo(...P(2.6, 0));
+  ctx.stroke();
+  for (let i = 0; i <= 12; i += 1) {
+    const x = -2.4 + (4.8 * i) / 12;
+    const y = Math.abs(x) + 0.12 * Math.sin(i * 7.1);
+    ctx.strokeStyle = "rgba(251,113,133,0.55)";
+    ctx.beginPath();
+    ctx.moveTo(...P(x, y));
+    ctx.lineTo(...P(x, curve(x)));
+    ctx.stroke();
+    ctx.fillStyle = "#e6e9f2";
+    ctx.beginPath();
+    ctx.arc(...P(x, y), 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "#a99dff";
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = "#8b7bff";
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  for (let i = 0; i <= 60; i += 1) {
+    const x = -2.6 + (5.2 * i) / 60;
+    if (i) ctx.lineTo(...P(x, curve(x)));
+    else ctx.moveTo(...P(x, curve(x)));
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 1;
+}
