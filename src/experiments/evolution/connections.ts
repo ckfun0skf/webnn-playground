@@ -34,17 +34,3 @@ assetActions.register({
   },
 });
 
-assetActions.register({
-  id: "evolution-environment",
-  label: "Evolve agents in it",
-  icon: Dna,
-  kinds: ["code"],
-  applies: (m) => m.role === "environment",
-  run: async (a) => {
-    if (a.kind !== "code") return;
-    const { useEvo } = await import("./store");
-    const t = PLAYGROUND_TEMPLATES.find((x) => x.id === a.body.template) ?? PLAYGROUND_TEMPLATES[0];
-    useEvo.getState().set({ template: t.id, source: a.body.source, envParams: Object.fromEntries(t.parameters.map((p) => [p.key, Number(p.default)])), seed: null, view: "population" });
-    navigate("evolution");
-  },
-});

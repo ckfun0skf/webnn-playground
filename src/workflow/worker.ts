@@ -83,6 +83,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
       );
     const next = new Runtime(m.flow, modules, m.sources, load, m.seed);
     const report = await next.build();
+    if (m.weights) next.setWeights(m.weights);
     rt = next;
     post({ type: "built", build: m.build, report });
   } else if (m.type === "inspect") {
@@ -104,5 +105,13 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     reply(m.id, () => ({ text: rt!.write(m.prompt, m.length, m.temperature) }));
   } else if (m.type === "play") {
     reply(m.id, async () => rt!.play(Math.floor(Math.random() * 1e6), true));
+  } else if (m.type === "weights") {
+    reply(m.id, () => ({ weights: rt!.weights() }));
+  } else if (m.type === "tick") {
+    try {
+      post({ type: "ticked", tick: rt ? rt.tick(m.pixels, m.time, m.evolve) : undefined });
+    } catch (e) {
+      post({ type: "ticked", error: e instanceof Error ? e.message : String(e) });
+    }
   }
 };

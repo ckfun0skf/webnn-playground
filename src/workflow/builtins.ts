@@ -17,6 +17,12 @@ import tokenizer from "./components/tokenizer.component.js";
 import tokenizerCode from "./components/tokenizer.component.js?raw";
 import transformer from "./components/transformer.component.js";
 import transformerCode from "./components/transformer.component.js?raw";
+import keys from "./components/keys.component.js";
+import keysCode from "./components/keys.component.js?raw";
+import referee from "./components/referee.component.js";
+import refereeCode from "./components/referee.component.js?raw";
+import sharedScreen from "./components/shared-screen.component.js";
+import sharedScreenCode from "./components/shared-screen.component.js?raw";
 import world from "./components/world.component.js";
 import worldCode from "./components/world.component.js?raw";
 
@@ -33,8 +39,11 @@ export const BUILTINS: Record<string, { module: ComponentModule; code: string }>
   embedding: { module: embedding, code: embeddingCode },
   transformer: { module: transformer, code: transformerCode },
   "next-token": { module: nextToken, code: nextTokenCode },
+  referee: { module: referee, code: refereeCode },
   world: { module: world, code: worldCode },
   "screen-encoder": { module: screenEncoder, code: screenEncoderCode },
+  "shared-screen": { module: sharedScreen, code: sharedScreenCode },
+  keys: { module: keys, code: keysCode },
 };
 
 export const builtinModules = (): Record<string, ComponentModule> => Object.fromEntries(Object.entries(BUILTINS).map(([k, v]) => [k, v.module]));

@@ -1,6 +1,7 @@
 import type { MLPNetwork } from "../core/model";
 import type { DataTable, Encoding } from "../data/table";
 import type { TLConfig } from "../training/gpt/protocol";
+import type { Workflow } from "../workflow/graph";
 
 /*
  * The library is the hub everything connects through. Tools save what they make as assets;
@@ -12,7 +13,7 @@ import type { TLConfig } from "../training/gpt/protocol";
 export type AssetKind = "network" | "dataset" | "text" | "code";
 
 /** How a network came to be. */
-export type Origin = "design" | "supervised" | "evolution" | "language" | "import";
+export type Origin = "design" | "supervised" | "evolution" | "language" | "import" | "workflow";
 
 export interface Port {
   name: string;
@@ -47,7 +48,14 @@ export interface GptBody {
   steps: number;
 }
 
-export type NetworkBody = MlpBody | GptBody;
+/** A Lab workflow: its components and wiring, and the weights each one learned. */
+export interface WorkflowBody {
+  format: "workflow";
+  flow: Workflow;
+  weights: Record<string, { shape: number[]; data: number[] }[]>;
+}
+
+export type NetworkBody = MlpBody | GptBody | WorkflowBody;
 
 export interface CodeBody {
   /** What the module exports: `sessionStart` (an environment with a fitness) or `generate` (examples). */
@@ -103,4 +111,5 @@ export const ORIGIN_LABEL: Record<Origin, string> = {
   evolution: "Evolved",
   language: "Language model",
   import: "Imported",
+  workflow: "Lab workflow",
 };

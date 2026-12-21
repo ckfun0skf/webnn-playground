@@ -76,9 +76,27 @@ export interface Targets {
 
 export type Value = Tensor | Tokens | Targets | string;
 
+/**
+ * Live games: how a component tells the workflow what is happening in a game it watches. A
+ * workflow with a component that calls these (a referee) learns by neuroevolution: each player
+ * plays one game, and the score it gets at game over decides who breeds.
+ */
+export interface Game {
+  /** Whether a game is on. */
+  readonly playing: boolean;
+  /** A game has started (ignored while one is on). */
+  start(): void;
+  /** The game is over, and this was its score (ignored when none is on). */
+  over(fitness: number): void;
+}
+
 /** Training (weights learn, dropout on) or using (no slopes needed). */
 export interface RunInfo {
   training: boolean;
+  /** Live: seconds since the frames began. */
+  time?: number;
+  /** Live: the game being played, for referees to signal. */
+  game?: Game;
 }
 
 export type Category = "data" | "text" | "network" | "goal" | "world" | "custom";
@@ -128,6 +146,18 @@ export interface Instance {
    * world shows the network only its screen's pixels, row by row.
    */
   world?: { source: string; inputSize: number; outputSize: number; config: Record<string, unknown>; screen?: { width: number; height: number } };
+  /**
+   * Live: the Lab feeds this output from outside, frame by frame — a screen you share, as
+   * `width` × `height` brightnesses, `fps` times a second.
+   */
+  feed?: { port: string; width: number; height: number; fps: number };
+  /**
+   * Live: this component signals games through `run.game` in its `forward`: when one starts,
+   * when it is over, and its score. That is what lets a live workflow learn by neuroevolution.
+   */
+  referee?: boolean;
+  /** Live: the key each move presses ("-" for none); the move with the biggest number wins. */
+  keys?: string[];
   /**
    * Neuroevolution: change this component's weights a little in a child. Given the weights'
    * numbers (one array per `nn.param`, in the order they were made). Default: each number, with

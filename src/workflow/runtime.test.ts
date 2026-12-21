@@ -99,4 +99,46 @@ describe("workflow runtime", () => {
     const { report: bad } = await runtimeFor("pixels", (f) => ({ ...f, nodes: f.nodes.filter((n) => n.id !== "net"), wires: [f.wires[0], { id: "w9", from: { node: "enc", port: "out" }, to: { node: "world", port: "moves" } }] }));
     expect(bad.nodes.world.error).toMatch(/3 moves, but gets 90/);
   });
+
+  it("learns live from a shared screen: the referee starts and ends each game and scores it", async () => {
+    const { rt, report } = await runtimeFor("live");
+    expect(report.live).toEqual({ width: 24, height: 24, fps: 10, scored: true, keys: ["ArrowLeft", "-", "ArrowRight"] });
+    expect(report.methods).toEqual(["evolution"]);
+    // A pretend game: the screen changes while a game is on, then freezes at game over.
+    // Game k lasts k + 1 seconds, so the referee should score it about k + 1.
+    const settings = { population: 4, rate: 0.1, strength: 0.3, elites: 1 };
+    const random = () => Math.random();
+    let t = 0;
+    const ended: number[] = [];
+    let generation;
+    let frozen = new Float32Array(24 * 24);
+    for (let game = 0; game < 4; game += 1) {
+      for (let f = 0; f < (game + 1) * 10; f += 1, t += 0.1) {
+        frozen = Float32Array.from({ length: 24 * 24 }, random);
+        const tick = rt.tick(frozen, t, settings);
+        expect(tick.key).toMatch(/^(ArrowLeft|-|ArrowRight)$/);
+        expect(tick.moves).toHaveLength(3);
+        if (f > 0) expect(tick.playing).toBe(true);
+      }
+      for (let f = 0; f < 10; f += 1, t += 0.1) {
+        const tick = rt.tick(frozen, t, settings);
+        if (tick.ended !== undefined) ended.push(tick.ended);
+        generation ??= tick.generation;
+      }
+    }
+    expect(ended.map(Math.round)).toEqual([1, 2, 3, 4]);
+    expect(generation).toMatchObject({ generation: 1 });
+    expect(generation!.best).toBeCloseTo(ended[3], 5);
+  });
+
+  it("saves its weights and puts them back after a rebuild", async () => {
+    const a = await runtimeFor("numbers");
+    for (let i = 0; i < 50; i += 1) a.rt.trainStep(32, 0.01);
+    const saved = a.rt.weights();
+    const question = "6, 7";
+    const b = await runtimeFor("numbers");
+    expect(b.rt.setWeights(saved)).toBe(2);
+    expect(b.rt.answer(question)).toBe(a.rt.answer(question));
+    expect(b.rt.weights()).toEqual(saved);
+  });
 });

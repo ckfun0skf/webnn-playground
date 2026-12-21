@@ -202,6 +202,7 @@
 .origin-badge.supervised { background: rgba(139, 123, 255, 0.15); color: #c4bbff; }
 .origin-badge.evolution { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; }
 .origin-badge.language { background: rgba(244, 114, 182, 0.14); color: #f9a8d4; }
+.origin-badge.workflow { background: rgba(34, 211, 238, 0.14); color: #67e8f9; }
 
 .asset-metric {
   padding: 3px 8px;

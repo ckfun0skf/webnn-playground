@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
-import { Dna, Gamepad2, MessageSquare, Pause, Play, RotateCcw, Sparkles, TrendingDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Dna, ExternalLink, Gamepad2, MessageSquare, MonitorUp, MonitorX, Pause, Play, RotateCcw, Sparkles, TrendingDown } from "lucide-react";
+import { SaveButton } from "../../library/SaveButton";
+import { uniqueName } from "../../library/store";
 import { LineChart } from "../../ui/LineChart";
 import { Segmented, Slider, formatNumber } from "../../ui/controls";
 import { EnvironmentView } from "../evolution/EnvironmentView";
+import { ScreenFeed } from "./screen";
 import { useLab } from "./store";
 
 /** Train the workflow and use it: the chart, then asking, writing or playing. */
@@ -10,7 +13,12 @@ export function RunPanel() {
   const { report, building, training, method, gradient, evolution, loss, scores, stopped } = useLab();
   const s = useLab.getState();
   const methods = report?.methods ?? [];
+  const live = report?.live;
+  const sharing = useLab((x) => x.live.sharing);
   const ready = methods.includes(method);
+  // A live workflow learns from the screen you share: nothing to train on until you share one.
+  const waiting = method === "evolution" && !!live && !sharing;
+  const trained = loss.x.length > 0 || scores.x.length > 0;
 
   if (!report) return <div className="wf-run muted">{building ? "Building…" : ""}</div>;
 
@@ -33,7 +41,7 @@ export function RunPanel() {
             {method === "gradient" ? "Gradient descent" : "Neuroevolution"}
           </span>
         )}
-        <button className={`btn ${training ? "" : "primary"}`} onClick={training ? s.pause : s.train} disabled={!ready || building}>
+        <button className={`btn ${training ? "" : "primary"}`} onClick={training ? s.pause : s.train} disabled={!ready || building || waiting} title={waiting ? "Share a screen first" : undefined}>
           {training ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
           {training ? "Pause" : "Train"}
         </button>
@@ -53,6 +61,24 @@ export function RunPanel() {
             </>
           ) : null}
         </span>
+        {trained && !training && (
+          <SaveButton
+            make={async () => {
+              const { flow } = useLab.getState();
+              const weights = await s.weights();
+              const result = method === "gradient" ? `error ${formatNumber(loss.y.at(-1)!)}` : `best ${formatNumber(Math.max(...scores.best))}`;
+              return {
+                kind: "network",
+                name: uniqueName("Lab workflow", "network"),
+                summary: `${flow.nodes.length} components · ${formatNumber(report.weights)} weights · ${result}`,
+                origin: "workflow",
+                trained: true,
+                format: "workflow",
+                body: { format: "workflow", flow, weights },
+              };
+            }}
+          />
+        )}
       </div>
       {!methods.length && <p className="wf-run-hint">{building ? "Building…" : "Nothing to train yet: every component must be connected, with a goal to learn from or a world to play."}</p>}
       {stopped && <p className="wf-insp-error">{stopped}</p>}
@@ -75,7 +101,7 @@ export function RunPanel() {
                 xLabel="generation"
               />
             ) : (
-              <p className="wf-run-hint">Press Train: each generation plays the world, and the best scorers breed the next.</p>
+              <p className="wf-run-hint">{live ? "Press Train: each player plays one game in turn, the referee scores it, and the best breed the next generation." : "Press Train: each generation plays the world, and the best scorers breed the next."}</p>
             )}
           </div>
           <div className="wf-run-settings">
@@ -108,6 +134,7 @@ function Use() {
       {report.ask && <Ask placeholder={report.ask} />}
       {report.writes && <Write />}
       {report.plays && <Replay frames={frames} />}
+      {report.live && <Live />}
     </>
   );
 }
@@ -189,4 +216,80 @@ function Replay({ frames }: { frames: unknown[] | null }) {
       ) : null}
     </div>
   );
+}
+
+/** The screen you share, what the workflow sees of it, and the key it presses. */
+function Live() {
+  const { report, training, live } = useLab();
+  const s = useLab.getState();
+  const info = report!.live!;
+  const tick = live.tick;
+  if (!ScreenFeed.supported()) return <p className="wf-run-hint">This browser can't share a screen.</p>;
+  return (
+    <div className="wf-use column">
+      <div className="wf-use">
+        {live.sharing ? (
+          <button className="btn sm" onClick={s.stopSharing}>
+            <MonitorX size={14} />
+            Stop sharing
+          </button>
+        ) : (
+          <button className="btn sm primary" onClick={s.shareScreen}>
+            <MonitorUp size={14} />
+            Share a screen
+          </button>
+        )}
+        {info.keys && (
+          <button className="btn sm ghost" onClick={s.openGame} title="A game in its own window that takes the keys the workflow presses: share that window.">
+            <ExternalLink size={14} />
+            Open the practice game
+          </button>
+        )}
+      </div>
+      {live.error && <p className="wf-insp-error">{live.error}</p>}
+      {!live.sharing && info.keys && <p className="wf-run-hint">Open the practice game, then share its window. The Lab can see any window you share, but only the practice game takes its keys.</p>}
+      {live.sharing && (
+        <div className="wf-live">
+          <Pixels pixels={live.sees} width={info.width} height={info.height} />
+          <div className="wf-live-facts">
+            {info.keys && (
+              <span className="wf-live-key" aria-live="polite">
+                {tick?.key && tick.key !== "-" ? keyName(tick.key) : "·"}
+              </span>
+            )}
+            <span>{tick?.playing ? "Game on" : "Waiting for a game"}</span>
+            {training && tick?.player !== undefined && (
+              <span className="mono">
+                player {tick.player + 1} of {tick.population}
+              </span>
+            )}
+            {live.games.length > 0 && <span className="mono">last game {formatNumber(live.games.at(-1)!)}</span>}
+            {!info.scored && <span className="muted">Add a referee to learn from its games.</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const KEY_NAMES: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", " ": "Space" };
+const keyName = (k: string) => KEY_NAMES[k] ?? k;
+
+/** The pixels the workflow sees, drawn large. */
+function Pixels({ pixels, width, height }: { pixels: Float32Array | null; width: number; height: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !pixels || pixels.length !== width * height) return;
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext("2d")!;
+    const img = ctx.createImageData(width, height);
+    for (let i = 0; i < pixels.length; i += 1) {
+      const v = Math.round(pixels[i] * 255);
+      img.data.set([v, v, v, 255], i * 4);
+    }
+    ctx.putImageData(img, 0, 0);
+  }, [pixels, width, height]);
+  return <canvas ref={ref} className="wf-live-pixels" aria-label="What the workflow sees" style={{ aspectRatio: `${width} / ${height}` }} />;
 }

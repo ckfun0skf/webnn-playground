@@ -84,4 +84,25 @@ export const TEMPLATES: WorkflowTemplate[] = [
       custom: [],
     },
   },
+  {
+    id: "live",
+    label: "Play a shared screen",
+    summary: "Share a game's window: the network sees only its pixels, presses keys, and a referee scores each game.",
+    flow: {
+      nodes: [
+        { id: "screen", type: "shared-screen", props: {}, x: 24, y: 60 },
+        { id: "enc", type: "screen-encoder", props: { block: 2 }, x: 262, y: 20 },
+        { id: "net", type: "network", props: { layers: "16" }, x: 500, y: 20 },
+        { id: "keys", type: "keys", props: {}, x: 738, y: 40 },
+        { id: "ref", type: "referee", props: {}, x: 262, y: 200 },
+      ],
+      wires: [
+        wire("w1", "screen", "screen", "enc", "screen"),
+        wire("w2", "enc", "out", "net", "in"),
+        wire("w3", "net", "out", "keys", "moves"),
+        wire("w4", "screen", "screen", "ref", "screen"),
+      ],
+      custom: [],
+    },
+  },
 ];
