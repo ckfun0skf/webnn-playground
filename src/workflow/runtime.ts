@@ -3,13 +3,13 @@ import type { Module } from "../core/nn";
 import { optimizers, type Optimizer } from "../core/optim";
 import { inputOf, order, wireInto, type NodeDoc, type Workflow } from "./graph";
 import { createToolkit } from "./toolkit";
-import { defaultProps, type ComponentModule, type Instance, type Learns, type Meta, type Tokens, type Value } from "./sdk";
+import { defaultProps, type ComponentModule, type Game, type Instance, type Learns, type Meta, type RunInfo, type Tokens, type Value } from "./sdk";
 
 /*
  * Runs a workflow: builds every component in order, then trains it — by gradient descent when
- * some goal gives an error to shrink, by neuroevolution when a world gives a score — and uses it:
- * answering a question, writing text, or playing a world. Plain TypeScript with no DOM, so the
- * same code runs in the Lab's worker and in tests.
+ * some goal gives an error to shrink, by neuroevolution when a world gives a score or a referee
+ * scores live games — and uses it: answering a question, writing text, or playing. Plain
+ * TypeScript with no DOM, so the same code runs in the Lab's worker and in tests.
  */
 
 export type Method = "gradient" | "evolution";
@@ -33,6 +33,29 @@ export interface BuildReport {
   writes: boolean;
   /** A world's screen or senses and moves, when it plays one. */
   plays?: { name: string; moves: number };
+  /**
+   * Live: it watches frames fed from outside (a shared screen). `scored` when a referee says
+   * when games start and end, which is what neuroevolution needs; `keys` when it presses keys.
+   */
+  live?: { width: number; height: number; fps: number; scored: boolean; keys?: string[] };
+}
+
+/** Weights by component, one entry per `nn.param` in the order they were made. */
+export type Weights = Record<string, { shape: number[]; data: number[] }[]>;
+
+/** What one live frame did. */
+export interface LiveTick {
+  /** The key its moves press now ("-" or null: none). */
+  key: string | null;
+  moves: number[];
+  playing: boolean;
+  /** Evolving: the player on now (from 0), of how many. */
+  player?: number;
+  population?: number;
+  /** A game just ended with this score. */
+  ended?: number;
+  /** The last game of a generation just ended. */
+  generation?: Generation;
 }
 
 interface Built {
@@ -166,6 +189,10 @@ export class Runtime {
     const worldLooped = world && this.flow.wires.some((w) => w.to.node === world.node.id);
     if (ok && all.some((b) => b.instance.loss) && all.some((b) => b.instance.sample) && all.some((b) => b.params.length && allows(b.learns, "gradient"))) methods.push("gradient");
     if (ok && world && worldLooped && all.some((b) => b.params.length && allows(b.learns, "evolution"))) methods.push("evolution");
+    const feeder = all.find((b) => b.instance.feed);
+    const scored = !!feeder && all.some((b) => b.instance.referee);
+    if (ok && scored && !methods.includes("evolution") && all.some((b) => b.params.length && allows(b.learns, "evolution"))) methods.push("evolution");
+    const keys = all.find((b) => b.instance.keys)?.instance.keys;
     const asker = all.find((b) => b.instance.encode && b.instance.ask);
     const goal = all.find((b) => b.instance.answer);
     return {
@@ -175,6 +202,7 @@ export class Runtime {
       ask: ok && asker && goal ? asker.instance.ask : undefined,
       writes: ok && !!goal && !!this.writer(),
       plays: ok && world && worldLooped ? { name: String(world.instance.info?.[0] ?? "World"), moves: world.instance.world!.outputSize } : undefined,
+      live: ok && feeder ? { width: feeder.instance.feed!.width, height: feeder.instance.feed!.height, fps: feeder.instance.feed!.fps, scored, keys } : undefined,
     };
   }
 
@@ -199,7 +227,7 @@ export class Runtime {
   }
 
   /** Runs every component it can, from the values given to some of them. */
-  run(given: Map<string, Record<string, Value>>, training: boolean): Map<string, Record<string, Value>> {
+  run(given: Map<string, Record<string, Value>>, training: boolean, live?: Omit<RunInfo, "training">): Map<string, Record<string, Value>> {
     const values = new Map(given);
     for (const node of this.nodes) {
       const b = this.built.get(node.id);
@@ -207,7 +235,7 @@ export class Runtime {
       const inputs = this.inputsOf(b, values);
       if (!inputs) continue;
       for (const m of b.modules) m.train(training);
-      values.set(node.id, b.instance.forward(inputs, { training }));
+      values.set(node.id, b.instance.forward(inputs, { training, ...live }));
     }
     return values;
   }
@@ -390,26 +418,39 @@ export class Runtime {
     return { fitness: fitness ?? 0, frames };
   }
 
+  private seedPopulation(s: EvolutionSettings) {
+    if (this.population.length) return;
+    const start = this.read();
+    this.population = [start, ...Array.from({ length: s.population - 1 }, () => this.mutate(start, { ...s, rate: 1, strength: 0.5 }))];
+  }
+
   /** Breeds one generation: everyone plays the same game, the best breed the next. */
   async evolve(s: EvolutionSettings): Promise<Generation> {
-    if (!this.population.length) {
-      const start = this.read();
-      this.population = [start, ...Array.from({ length: s.population - 1 }, () => this.mutate(start, { ...s, rate: 1, strength: 0.5 }))];
-    }
+    this.seedPopulation(s);
     const seed = this.seed * 1000 + this.generation;
     const scores: number[] = [];
     for (const genome of this.population) {
       this.write_(genome);
       scores.push((await this.play(seed)).fitness);
     }
-    const ranked = this.population.map((g, i) => ({ g, f: scores[i] })).sort((a, b) => b.f - a.f);
+    const { best, ranked } = this.rank(scores);
+    this.write_(best.g);
+    const { frames } = await this.play(seed, true);
+    this.breed(ranked, s);
+    return { generation: this.generation, best: best.f, mean: scores.reduce((a, b) => a + b, 0) / scores.length, bestEver: this.bestEver, frames };
+  }
+
+  private rank(scores: number[]) {
+    const ranked = this.population.map((g, i) => ({ g, f: scores[i] ?? -Infinity })).sort((a, b) => b.f - a.f);
     const best = ranked[0];
     if (best.f > this.bestEver || !this.champion) {
       this.bestEver = best.f;
       this.champion = best.g;
     }
-    this.write_(best.g);
-    const { frames } = await this.play(seed, true);
+    return { best, ranked };
+  }
+
+  private breed(ranked: { g: Float32Array; f: number }[], s: EvolutionSettings) {
     // Next generation: the elites as they are, the rest children of tournament winners.
     const pickParent = () => {
       let w = ranked[Math.floor(this.random() * ranked.length)];
@@ -430,7 +471,107 @@ export class Runtime {
     this.generation += 1;
     // Between generations, the network holds the best weights so far.
     this.write_(this.champion!);
-    return { generation: this.generation, best: best.f, mean: scores.reduce((a, b) => a + b, 0) / scores.length, bestEver: this.bestEver, frames };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Live: frames fed from outside, games a referee scores             */
+  /* ---------------------------------------------------------------- */
+
+  private live = { player: 0, scores: [] as number[], playing: false, evolving: false };
+
+  /**
+   * Runs one frame: the pixels go in, the moves come out. With `evolve`, every player in the
+   * population plays one game in turn, as the referee starts and ends them; when the last game
+   * of a generation ends, the best breed the next.
+   */
+  tick(pixels: Float32Array, time: number, evolve: EvolutionSettings | null): LiveTick {
+    const all = [...this.built.values()];
+    const feeder = all.find((b) => b.instance.feed);
+    if (!feeder) throw new Error("This workflow has no screen to watch.");
+    const live = this.live;
+    if (evolve && !live.evolving) {
+      this.seedPopulation(evolve);
+      live.player = Math.min(live.player, this.population.length - 1);
+      this.write_(this.population[live.player]);
+      live.evolving = true;
+    } else if (!evolve && live.evolving) {
+      live.evolving = false;
+      if (this.champion) this.write_(this.champion);
+    }
+
+    let ended: number | undefined;
+    const game: Game = {
+      get playing() {
+        return live.playing;
+      },
+      start() {
+        if (live.playing) return;
+        live.playing = true;
+      },
+      over(fitness: number) {
+        if (!live.playing) return;
+        live.playing = false;
+        ended = Number.isFinite(Number(fitness)) ? Number(fitness) : 0;
+      },
+    };
+    const { port, width, height } = feeder.instance.feed!;
+    const values = noGrad(() => this.run(new Map([[feeder.node.id, { [port]: new Tensor(Float32Array.from(pixels), [1, width * height]) }]]), false, { time, game }));
+
+    let key: string | null = null;
+    let moves: number[] = [];
+    const presser = all.find((b) => b.instance.keys);
+    const pressed = presser && (this.inputsOf(presser, values)?.moves as Tensor | undefined);
+    if (pressed) {
+      moves = Array.from(pressed.data);
+      key = presser.instance.keys![moves.indexOf(Math.max(...moves))] ?? null;
+    }
+
+    const out: LiveTick = { key, moves, playing: live.playing };
+    if (ended !== undefined) out.ended = ended;
+    if (live.evolving && evolve) {
+      if (ended !== undefined) {
+        live.scores[live.player] = ended;
+        live.player += 1;
+        if (live.player >= this.population.length) {
+          const scores = live.scores.slice(0, this.population.length);
+          const { best, ranked } = this.rank(scores);
+          this.breed(ranked, evolve);
+          out.generation = { generation: this.generation, best: best.f, mean: scores.reduce((a, b) => a + b, 0) / scores.length, bestEver: this.bestEver };
+          live.player = 0;
+          live.scores = [];
+        }
+        this.write_(this.population[live.player]);
+      }
+      out.player = live.player;
+      out.population = this.population.length;
+    }
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Saving and loading weights                                        */
+  /* ---------------------------------------------------------------- */
+
+  /** Every component's weights: the best player's, after neuroevolution. */
+  weights(): Weights {
+    const playing = this.live.evolving && this.champion ? this.read() : null;
+    if (playing) this.write_(this.champion!);
+    const out: Weights = {};
+    for (const b of this.built.values()) if (b.params.length) out[b.node.id] = b.params.map((p) => ({ shape: [...p.shape], data: Array.from(p.data) }));
+    if (playing) this.write_(playing);
+    return out;
+  }
+
+  /** Puts saved weights back, where a component and its weights still have the same shape; returns how many components got theirs. */
+  setWeights(saved: Weights): number {
+    let n = 0;
+    for (const [id, list] of Object.entries(saved)) {
+      const b = this.built.get(id);
+      if (!b || b.params.length !== list.length || b.params.some((p, i) => p.size !== list[i].data.length)) continue;
+      b.params.forEach((p, i) => p.data.set(list[i].data));
+      n += 1;
+    }
+    return n;
   }
 }
 

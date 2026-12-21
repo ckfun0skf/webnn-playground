@@ -1,6 +1,7 @@
 import { samples } from "../data/samples";
 import type { DataTable } from "../data/table";
 import { corpora } from "../data/text";
+import { tableToText } from "../data/generator";
 import { PLAYGROUND_TEMPLATES } from "../playground/templates";
 import type { Asset, AssetMeta } from "../library/types";
 import type { Workflow } from "./graph";
@@ -36,8 +37,10 @@ export function sourceOptions(kind: SourceKind, library: AssetMeta[]): SourceOpt
       : kind === "text"
         ? corpora.list().map((c) => ({ value: `corpus:${c.id}`, label: c.label, hint: c.hint }))
         : PLAYGROUND_TEMPLATES.filter((t) => t.id !== "blank").map((t) => ({ value: `template:${t.id}`, label: t.name, hint: `${t.inputSize} inputs → ${t.outputSize} moves` }));
+  // A text can also be a table of examples, written one example per line.
   const mine = library
-    .filter((a) => a.kind === LIBRARY_KIND[kind] && (kind !== "world" || a.role === "environment"))
+    .filter((a) => a.kind === LIBRARY_KIND[kind] || (kind === "text" && a.kind === "dataset"))
+    .filter((a) => kind !== "world" || a.role === "environment")
     .map((a) => ({ value: `library:${a.id}`, label: a.name, hint: `Library · ${a.summary}` }));
   return [...builtIn, ...mine];
 }
@@ -47,7 +50,7 @@ export async function resolveSource(kind: SourceKind, value: string, loadAsset: 
   if (where === "library") {
     const a = await loadAsset(id);
     if (!a) return undefined;
-    if (a.kind === "dataset") return a.body.table satisfies DataTable;
+    if (a.kind === "dataset") return kind === "text" ? tableToText(a.body.table) : (a.body.table satisfies DataTable);
     if (a.kind === "text") return a.body.text;
     if (a.kind === "code" && a.body.role === "environment") {
       const t = PLAYGROUND_TEMPLATES.find((x) => x.id === a.body.template);

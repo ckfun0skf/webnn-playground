@@ -612,6 +612,36 @@
   height: 220px;
 }
 
+.wf-live {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.wf-live-pixels {
+  width: 132px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  image-rendering: pixelated;
+  background: #000;
+}
+
+.wf-live-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.wf-live-key {
+  font-size: 30px;
+  line-height: 1;
+  color: var(--text);
+  font-weight: 700;
+  min-height: 30px;
+}
+
 .wf-toolbar {
   display: flex;
   align-items: center;

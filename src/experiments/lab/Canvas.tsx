@@ -143,7 +143,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
     return n && i >= 0 ? { x: n.x, y: portY(n, i) } : null;
   };
   const curve = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-    if (b.x < a.x + 40) {
+    if (b.x < a.x - 8) {
       // A wire that runs backwards (a world reading its network's moves) goes round underneath.
       const below = Math.max(a.y, b.y) + 70;
       return `M${a.x},${a.y} C${a.x + 60},${a.y} ${a.x + 60},${below} ${a.x},${below} L${b.x},${below} C${b.x - 60},${below} ${b.x - 60},${b.y} ${b.x},${b.y}`;
@@ -202,7 +202,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
             const b = w && inPos(w.to);
             if (!w || !a || !b) return null;
             return (
-              <button className="icon-btn sm wf-unwire" style={{ left: (a.x + b.x) / 2 - 13, top: (b.x < a.x + 40 ? Math.max(a.y, b.y) + 70 : (a.y + b.y) / 2) - 13 }} aria-label="Remove this wire" title="Remove this wire" onClick={() => { disconnect(w.id); setWireOn(null); }}>
+              <button className="icon-btn sm wf-unwire" style={{ left: (a.x + b.x) / 2 - 13, top: (b.x < a.x - 8 ? Math.max(a.y, b.y) + 70 : (a.y + b.y) / 2) - 13 }} aria-label="Remove this wire" title="Remove this wire" onClick={() => { disconnect(w.id); setWireOn(null); }}>
                 <X size={13} />
               </button>
             );

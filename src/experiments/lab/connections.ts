@@ -20,6 +20,28 @@ assetActions.register({
 });
 
 assetActions.register({
+  id: "lab-table-text",
+  label: "Train a GPT on it in the Lab",
+  icon: Workflow,
+  kinds: ["dataset"],
+  run: (a) => openIn("gpt", "text", "text", a.id),
+});
+
+assetActions.register({
+  id: "lab-open",
+  label: "Open in the Lab",
+  icon: Workflow,
+  kinds: ["network"],
+  applies: (m) => m.format === "workflow",
+  run: async (a) => {
+    if (a.kind !== "network" || a.body.format !== "workflow") return;
+    const { useLab } = await import("./store");
+    useLab.getState().open(a.body.flow, a.body.weights);
+    navigate("lab");
+  },
+});
+
+assetActions.register({
   id: "lab-text",
   label: "Train a GPT on it in the Lab",
   icon: Workflow,

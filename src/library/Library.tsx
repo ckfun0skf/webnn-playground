@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Code2, Database, Dna, Download, FileText, FileUp, GraduationCap, Network, Pencil, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { ArrowRight, Check, Code2, Database, Dna, Download, FileText, FileUp, GraduationCap, Network, Pencil, Sparkles, Trash2, Wand2, Workflow as WorkflowIcon } from "lucide-react";
 import { navigate, useRoute } from "../app/router";
 import { useCommands } from "../app/commands";
 import { downloadNetworkFile, exportOnnxNetwork, importOnnxNetwork } from "../core/model/io";
@@ -83,7 +83,7 @@ function AssetCard({ meta, highlight }: { meta: AssetMeta; highlight: boolean })
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
   const actions = actionsFor(meta);
-  const Icon = meta.kind === "network" && meta.format === "gpt" ? Sparkles : KIND_ICON[meta.kind];
+  const Icon = meta.kind === "network" && meta.format === "gpt" ? Sparkles : meta.kind === "network" && meta.format === "workflow" ? WorkflowIcon : KIND_ICON[meta.kind];
   const metric = metricLine(meta);
 
   useEffect(() => {

@@ -27,7 +27,10 @@ export default function Lab() {
       started = true;
       void startLab();
     }
-    return () => useLab.getState().pause();
+    return () => {
+      useLab.getState().pause();
+      useLab.getState().stopSharing();
+    };
   }, []);
 
   const add = (type: string) => {
@@ -74,8 +77,9 @@ export default function Lab() {
 
 function Toolbar() {
   const { report, training, method, building } = useLab();
+  const sharing = useLab((x) => x.live.sharing);
   const s = useLab.getState();
-  const ready = !!report?.methods.includes(method);
+  const ready = !!report?.methods.includes(method) && !(method === "evolution" && report?.live && !sharing);
   return (
     <div className="wf-toolbar">
       <button className={`btn ${training ? "" : "primary"}`} onClick={training ? s.pause : s.train} disabled={!ready || building}>

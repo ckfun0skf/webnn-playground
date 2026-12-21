@@ -3,11 +3,12 @@ import { persist } from "zustand/middleware";
 import { BUILTINS, CUSTOM_TEMPLATE } from "../../workflow/builtins";
 import { connect, removeNode, type ComponentShape, type NodeDoc, type PortRef, type Workflow } from "../../workflow/graph";
 import type { FromWorker, GradientSettings, ToWorker } from "../../workflow/protocol";
-import type { BuildReport, EvolutionSettings, Method } from "../../workflow/runtime";
+import type { BuildReport, EvolutionSettings, LiveTick, Method, Weights } from "../../workflow/runtime";
 import { defaultProps, type ComponentModule, type PropValue } from "../../workflow/sdk";
 import { resolveSources } from "../../workflow/sources";
 import { TEMPLATES } from "../../workflow/templates";
 import { loadAsset } from "../../library/store";
+import { KEY_CHANNEL, ScreenFeed, practiceGameUrl } from "./screen";
 
 /*
  * The Lab's state: the workflow you're building (kept between visits), what the worker made of
@@ -32,6 +33,8 @@ export interface LabState {
   scores: { x: number[]; best: number[]; mean: number[] };
   frames: unknown[] | null;
   stopped: string | null;
+  /** Live: the screen you share and what the workflow does with it. */
+  live: LiveState;
 
   load(templateId: string): void;
   addNode(type: string, x: number, y: number): void;
@@ -51,7 +54,26 @@ export interface LabState {
   restart(): void;
   ask(kind: "answer" | "write", text: string): Promise<string>;
   play(): Promise<unknown[]>;
+  shareScreen(): Promise<void>;
+  stopSharing(): void;
+  openGame(): void;
+  /** The weights now (the best player's, after neuroevolution). */
+  weights(): Promise<Weights>;
+  /** Opens a saved workflow with its weights. */
+  open(flow: Workflow, weights: Weights): void;
 }
+
+export interface LiveState {
+  sharing: boolean;
+  /** What the workflow sees, as the feed's pixels. */
+  sees: Float32Array | null;
+  tick: LiveTick | null;
+  /** Scores of the games played so far, most recent last. */
+  games: number[];
+  error: string | null;
+}
+
+const NO_LIVE: LiveState = { sharing: false, sees: null, tick: null, games: [], error: null };
 
 let seq = 0;
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -80,6 +102,8 @@ function getWorker(): Worker {
       if (m.build !== buildNo) return;
       const s = useLab.getState();
       set({ report: m.report, building: false, training: false, method: m.report.methods.includes(s.method) ? s.method : (m.report.methods[0] ?? s.method) });
+      inflight = false;
+      pace();
     } else if (m.type === "progress") {
       const { loss } = useLab.getState();
       // Keep the chart light: past 1500 points, keep every other one.
@@ -93,6 +117,9 @@ function getWorker(): Worker {
       set({ scores: { x: [...scores.x, g.generation], best: [...scores.best, g.best], mean: [...scores.mean, g.mean] }, frames: g.frames ?? null });
     } else if (m.type === "stopped") {
       set({ training: false, stopped: m.error ?? null });
+    } else if (m.type === "ticked") {
+      inflight = false;
+      ticked(m.tick, m.error);
     }
   };
   return worker;
@@ -116,6 +143,52 @@ export function modulesFor(shapes: Record<string, ComponentShape>): Record<strin
 
 export const shapeOf = (type: string, shapes: Record<string, ComponentShape>): ComponentShape | undefined => BUILTINS[type]?.module ?? shapes[type];
 
+/* ------------------------------------------------------------------ */
+/* Live: a shared screen, frame by frame                               */
+/* ------------------------------------------------------------------ */
+
+let feed: ScreenFeed | null = null;
+let frameTimer = 0;
+let inflight = false;
+let started = 0;
+let keys: BroadcastChannel | null = null;
+
+/** Sends the next frame to the worker, unless the last one is still being worked on. */
+function frame() {
+  const { report, building, training, evolution } = useLab.getState();
+  const live = report?.live;
+  if (!feed || !live || building || inflight) return;
+  const pixels = feed.grab(live.width, live.height);
+  if (!pixels) return;
+  inflight = true;
+  useLab.setState((s) => ({ live: { ...s.live, sees: pixels } }));
+  send({ type: "tick", pixels, time: (performance.now() - started) / 1000, evolve: training && live.scored ? evolution : null });
+}
+
+function ticked(tick: LiveTick | undefined, error?: string) {
+  const set = useLab.setState;
+  if (error) {
+    set((s) => ({ training: false, live: { ...s.live, error } }));
+    return;
+  }
+  if (!tick) return;
+  keys ??= new BroadcastChannel(KEY_CHANNEL);
+  keys.postMessage({ key: tick.key && tick.key !== "-" ? tick.key : null });
+  const g = tick.generation;
+  set((s) => ({
+    live: { ...s.live, tick, error: null, games: tick.ended !== undefined ? [...s.live.games.slice(-59), tick.ended] : s.live.games },
+    scores: g ? { x: [...s.scores.x, g.generation], best: [...s.scores.best, g.best], mean: [...s.scores.mean, g.mean] } : s.scores,
+  }));
+}
+
+/** Frames go at the rate the shared-screen component asks for. */
+function pace() {
+  clearInterval(frameTimer);
+  const fps = useLab.getState().report?.live?.fps;
+  if (feed && fps) frameTimer = window.setInterval(frame, 1000 / fps);
+}
+
+let pendingWeights: Weights | undefined;
 let timer = 0;
 function rebuild() {
   clearTimeout(timer);
@@ -125,8 +198,9 @@ function rebuild() {
     const build = ++buildNo;
     const sources = await resolveSources(flow, modulesFor(shapes), loadAsset);
     if (build !== buildNo) return;
-    useLab.setState({ loss: { x: [], y: [] }, scores: { x: [], best: [], mean: [] }, frames: null, stopped: null });
-    send({ type: "build", flow, sources, seed: 1, build });
+    useLab.setState((s) => ({ loss: { x: [], y: [] }, scores: { x: [], best: [], mean: [] }, frames: null, stopped: null, live: { ...s.live, tick: null, games: [] } }));
+    send({ type: "build", flow, sources, seed: 1, build, weights: pendingWeights });
+    pendingWeights = undefined;
   }, 250);
 }
 
@@ -164,6 +238,7 @@ export const useLab = create<LabState>()(
         scores: { x: [], best: [], mean: [] },
         frames: null,
         stopped: null,
+        live: NO_LIVE,
 
         load(id) {
           get().pause();
@@ -225,6 +300,8 @@ export const useLab = create<LabState>()(
           const s = get();
           if (!s.report?.methods.includes(s.method)) return;
           set({ training: true, stopped: null });
+          // Live workflows learn as frames arrive; the rest train in the worker's own loop.
+          if (s.method === "evolution" && s.report.live) return;
           send({ type: "train", method: s.method, gradient: s.gradient, evolution: s.evolution });
         },
         pause() {
@@ -246,6 +323,40 @@ export const useLab = create<LabState>()(
           const r = (await request({ type: "play", id: ++requests })) as Extract<FromWorker, { type: "reply" }>;
           if (r.error) throw new Error(r.error);
           return r.frames ?? [];
+        },
+        async shareScreen() {
+          try {
+            feed?.stop();
+            feed = await ScreenFeed.start(() => get().stopSharing());
+            started = performance.now();
+            set((s) => ({ live: { ...s.live, sharing: true, error: null } }));
+            pace();
+          } catch (e) {
+            const denied = e instanceof DOMException && e.name === "NotAllowedError";
+            set((s) => ({ live: { ...s.live, sharing: false, error: denied ? null : e instanceof Error ? e.message : String(e) } }));
+          }
+        },
+        stopSharing() {
+          feed?.stop();
+          feed = null;
+          clearInterval(frameTimer);
+          keys?.postMessage({ key: null });
+          if (get().report?.live) get().pause();
+          set((s) => ({ live: { ...s.live, sharing: false, sees: null, tick: null } }));
+        },
+        openGame() {
+          window.open(practiceGameUrl(), "webnn-practice-game", "popup,width=420,height=520");
+        },
+        async weights() {
+          const r = (await request({ type: "weights", id: ++requests })) as Extract<FromWorker, { type: "reply" }>;
+          if (r.error || !r.weights) throw new Error(r.error ?? "No weights to save.");
+          return r.weights;
+        },
+        open(flow, weights) {
+          get().pause();
+          set({ flow: structuredClone(flow), selected: null, shapes: {}, shapeErrors: {} });
+          pendingWeights = weights;
+          void startLab();
         },
       };
     },
