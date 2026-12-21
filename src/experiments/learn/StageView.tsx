@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { ArrowRight, Check, Eye, Network, RotateCcw, TriangleAlert } from "lucide-react";
+import { ArrowRight, Check, Eye, Network, Pause, Play, Plus, RotateCcw, StepForward, TriangleAlert } from "lucide-react";
 import { setupCanvas, useSize } from "../../ui/canvas";
 import { formatNumber } from "../../ui/controls";
 import { beginLesson, nextLesson, type LessonDescriptor } from "../../learn/lessons";
 import { useLearn } from "../../learn/store";
 import { STAGES, findAnswer, knobs, type Stage } from "./stages";
-import { error, forward, initParams, newTrainer, plateaued, sigmoid, trainStep, type Params, type Trainer } from "./tinynet";
+import { addNeuron, descentStep, error, fitNeuron, forward, gradients, initParams, newTrainer, plateaued, sigmoid, trainStep, type Params, type Trainer } from "./tinynet";
 
 /*
  * A hands-on lesson: a few stages, each trying a network on a problem. You drag its weights
@@ -21,15 +21,19 @@ const ANSWER = "#a99dff";
 
 const GOOD = "#34d399";
 
-type Status = "idle" | "revealing" | "solved" | "stuck";
+type Status = "idle" | "revealing" | "running" | "solved" | "stuck";
 
 interface Run {
   p: Params;
   tr: Trainer;
   errors: number[];
   status: Status;
-  /** Who found it: you, dragging the weights, or the revealed answer. */
+  /** Who found it: you (dragging, stepping, building) or the revealed answer. */
   by?: "you" | "reveal";
+  /** Where a reveal glides the bars to. */
+  target?: Params;
+  /** A word about what just happened, shown until you move on. */
+  note?: string;
 }
 
 function startRun(stage: Stage): Run {
@@ -38,10 +42,37 @@ function startRun(stage: Stage): Run {
 }
 
 const clone = (p: Params): Params => ({ w: [...p.w], b: [...p.b], v: [...p.v], c: p.c });
+const mix = (from: Params, to: Params, k: number): Params => {
+  const m = (a: number, b: number) => a + (b - a) * k;
+  return { w: from.w.map((v, i) => m(v, to.w[i])), b: from.b.map((v, i) => m(v, to.b[i])), v: from.v.map((v, i) => m(v, to.v[i])), c: m(from.c, to.c) };
+};
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const last = (a: number[]) => a[a.length - 1];
 /** How long the answer takes to show: long enough to follow, short enough not to wait for. */
 const GLIDE_MS = 1100;
+/** Without bars to watch, Auto finishes within a few seconds. */
 const LEARN_SECONDS = 3;
+/** With bars to watch, Auto takes steps slowly enough to follow each one. */
+const STEPS_PER_SECOND = 8;
+
+/** The stage as it stands: a network you build has as many neurons as you've added. */
+const withNeurons = (stage: Stage, n: number): Stage =>
+  stage.mode === "build" && n !== stage.spec.hidden ? { ...stage, spec: { ...stage.spec, hidden: n } } : stage;
+
+/** How many numbers the network has to learn. */
+function weightCount(stage: Stage): number {
+  const { hidden, bias, sumOut, keepC } = stage.spec;
+  if (!hidden) return bias ? 2 : 1;
+  return hidden * (bias ? 2 : 1) + (sumOut ? 0 : hidden) + (bias && !sumOut && !keepC ? 1 : 0);
+}
+
+interface NextMove {
+  /** The full label, in the outcome. */
+  label: string;
+  /** The short one, in place of the main button. */
+  short: string;
+  go: () => void;
+}
 
 /** Plays a hands-on lesson's stages in order, then offers the next lesson. */
 export function StageLesson({ lesson, compact }: { lesson: LessonDescriptor; compact: boolean }) {
@@ -49,14 +80,20 @@ export function StageLesson({ lesson, compact }: { lesson: LessonDescriptor; com
   const { stagesSeen, completed, markStage, complete } = useLearn();
   const [at, setAt] = useState(() => Math.max(0, stages.findIndex((s) => !stagesSeen.includes(s.id))));
   const stage = stages[Math.min(at, stages.length - 1)];
-  const last = at >= stages.length - 1;
-  const next = last ? nextLesson(lesson.id, [...completed, lesson.id]) : null;
+  const final = at >= stages.length - 1;
+  const following = final ? nextLesson(lesson.id, [...completed, lesson.id]) : null;
 
   const done = () => {
     markStage(stage.id);
     const seen = new Set([...useLearn.getState().stagesSeen, stage.id]);
     if (stages.every((s) => seen.has(s.id))) complete(lesson.id);
   };
+
+  const next: NextMove | null = final
+    ? following
+      ? { label: `Next lesson: ${following.label}`, short: "Next lesson", go: () => beginLesson(following.id) }
+      : null
+    : { label: stage.next, short: "Next step", go: () => setAt(at + 1) };
 
   return (
     <StageView
@@ -67,7 +104,7 @@ export function StageLesson({ lesson, compact }: { lesson: LessonDescriptor; com
       at={at}
       onPick={setAt}
       onDone={done}
-      next={last ? (next ? { label: `Next lesson: ${next.label}`, go: () => beginLesson(next.id) } : null) : { label: stage.next, go: () => setAt(at + 1) }}
+      next={next}
     />
   );
 }
@@ -94,70 +131,112 @@ function StageView({
   at: number;
   onPick: (i: number) => void;
   onDone: () => void;
-  next: { label: string; go: () => void } | null;
+  next: NextMove | null;
 }) {
   const run = useRef<Run>(startRun(stage));
   const [, redraw] = useReducer((x: number) => x + 1, 0);
   /** The x fed into the network: where the learner points on the plot. */
   const [probe, setProbe] = useState(1.5);
-  /** Bumped on every solve by hand, to replay the celebration. */
+  /** Bumped on every solve of yours, to replay the celebration. */
   const [party, setParty] = useState(0);
+  /** In a network you build: the neuron whose bars you hold. */
+  const [chosen, setChosen] = useState(0);
   /** Dragged since the last let-go: a let-go without a drag is not a new solve. */
   const moved = useRef(false);
-  const answer = useMemo(() => findAnswer(stage), [stage]);
-  const bars = knobs(stage);
+  const mode = stage.mode ?? "drag";
+  // Building has no single answer to reveal; working it out would only hold up the page.
+  const answer = useMemo(() => (mode === "build" ? null : findAnswer(stage)), [stage, mode]);
   const r = run.current;
-  const err = r.errors[r.errors.length - 1];
+  const n = r.p.w.length;
+  const live = withNeurons(stage, n);
+  const bars = knobs(stage, chosen);
+  const err = last(r.errors);
   const fits = err < stage.goal;
+  const outcome = r.status === "solved" || r.status === "stuck";
+  const busy = r.status === "revealing" || r.status === "running";
+  /** Where nothing fits: close enough to the best there is. */
+  const nearBest = (e: number) => !!answer && stage.expect === "stuck" && e <= last(answer.errors) * 1.08 + 0.02;
 
-  // Show the answer: glide the bars to it, or (with too many weights to drag) let the network learn it.
+  // The arrows: which way each bar should go to make the mistakes smaller, scaled to the start.
+  const showArrows = mode === "arrows" || (mode === "step" && bars.length > 0);
+  const grads = showArrows ? gradients(live.spec, r.p, stage.data) : null;
+  const gradScale = useMemo(() => {
+    const g = gradients(stage.spec, startRun(stage).p, stage.data);
+    return Math.max(1e-6, ...knobs(stage).map((k) => Math.abs(g[k.key][k.i])));
+  }, [stage]);
+
+  const celebrate = (cur: Run) => {
+    cur.status = "solved";
+    cur.by = "you";
+    cur.note = undefined;
+    setParty((k) => k + 1);
+  };
+
+  const stepOnce = (cur: Run) => {
+    const spec = withNeurons(stage, cur.p.w.length).spec;
+    if (bars.length) descentStep(spec, cur.p, stage.data, stage.lr);
+    else trainStep(spec, cur.p, cur.tr, stage.data, stage.lr);
+    cur.p = { ...cur.p };
+    cur.errors.push(error(spec, cur.p, stage.data));
+  };
+
+  // Glide the bars to a revealed answer, or step downhill on Auto.
   useEffect(() => {
-    if (r.status !== "revealing") return;
-    let raf = 0;
     const cur = run.current;
-    const finish = () => {
-      cur.status = error(stage.spec, cur.p, stage.data) < stage.goal ? "solved" : "stuck";
-      cur.by = "reveal";
-    };
-    if (bars.length) {
+    if (cur.status !== "revealing" && cur.status !== "running") return;
+    const spec = withNeurons(stage, cur.p.w.length).spec;
+    let raf = 0;
+    if (cur.status === "revealing") {
       const from = clone(cur.p);
-      const to = answer.p;
+      const to = cur.target ?? from;
       const t0 = performance.now();
       const loop = (now: number) => {
         if (cur.status !== "revealing") return;
         const k = ease(Math.min(1, (now - t0) / GLIDE_MS));
-        const mix = (a: number, b: number) => a + (b - a) * k;
-        cur.p = { w: from.w.map((v, i) => mix(v, to.w[i])), b: from.b.map((v, i) => mix(v, to.b[i])), v: from.v.map((v, i) => mix(v, to.v[i])), c: mix(from.c, to.c) };
-        cur.errors.push(error(stage.spec, cur.p, stage.data));
-        if (k >= 1) finish();
+        cur.p = mix(from, to, k);
+        const e = error(spec, cur.p, stage.data);
+        cur.errors.push(e);
+        if (k >= 1) {
+          if (mode === "build") {
+            if (e < stage.goal) celebrate(cur);
+            else {
+              cur.status = "idle";
+              cur.note =
+                cur.p.w.length < (stage.maxNeurons ?? 8)
+                  ? `Neuron ${chosen + 1} is bent in its best place. Add another neuron for the next turn.`
+                  : `Neuron ${chosen + 1} is bent in its best place. Touch up the others too.`;
+            }
+          } else {
+            cur.status = e < stage.goal ? "solved" : "stuck";
+            cur.by = "reveal";
+          }
+        }
         redraw();
         if (cur.status === "revealing") raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
     } else {
-      // Train at a steady pace whatever the screen's refresh rate, finishing in a few seconds.
-      const perSecond = Math.max(60 * stage.speed, answer.errors.length / LEARN_SECONDS);
-      let last = performance.now();
-      let budget = 0;
+      const perSecond = bars.length ? STEPS_PER_SECOND : Math.max(60 * stage.speed, (answer?.errors.length ?? 600) / LEARN_SECONDS);
+      let prev = performance.now();
+      let budget = 1;
       const loop = (now: number) => {
-        if (cur.status !== "revealing") return;
-        budget = Math.min(budget + ((now - last) / 1000) * perSecond, perSecond / 4);
-        last = now;
-        for (; budget >= 1 && cur.status === "revealing"; budget -= 1) {
-          trainStep(stage.spec, cur.p, cur.tr, stage.data, stage.lr);
-          const e = error(stage.spec, cur.p, stage.data);
-          cur.errors.push(e);
-          if (e < stage.goal || !Number.isFinite(e) || plateaued(cur.errors)) finish();
+        if (cur.status !== "running") return;
+        budget = Math.min(budget + ((now - prev) / 1000) * perSecond, Math.max(1, perSecond / 4));
+        prev = now;
+        for (; budget >= 1 && cur.status === "running"; budget -= 1) {
+          stepOnce(cur);
+          const e = last(cur.errors);
+          if (e < stage.goal) celebrate(cur);
+          else if (!Number.isFinite(e) || plateaued(cur.errors)) cur.status = "idle";
         }
         redraw();
-        if (cur.status === "revealing") raf = requestAnimationFrame(loop);
+        if (cur.status === "running") raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
     }
     return () => cancelAnimationFrame(raf);
   }, [r.status, stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const outcome = r.status === "solved" || r.status === "stuck";
   const outcomeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!outcome) return;
@@ -168,39 +247,65 @@ function StageView({
     return () => clearTimeout(t);
   }, [outcome]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const reveal = () => {
+  const glideTo = (target: Params) => {
     moved.current = false;
-    if (!bars.length) run.current = startRun(stage);
+    run.current.target = target;
     run.current.status = "revealing";
+    run.current.note = undefined;
+    redraw();
+  };
+  const reveal = () => answer && glideTo(answer.p);
+  const revealNeuron = () => glideTo(fitNeuron(live.spec, r.p, stage.data, chosen));
+  const step = () => {
+    const cur = run.current;
+    if (cur.status === "running") cur.status = "idle";
+    stepOnce(cur);
+    if (last(cur.errors) < stage.goal) celebrate(cur);
+    redraw();
+  };
+  const auto = () => {
+    const cur = run.current;
+    cur.status = cur.status === "running" ? "idle" : "running";
+    redraw();
+  };
+  const addOne = () => {
+    const cur = run.current;
+    cur.p = addNeuron(cur.p, 1, 0, 0);
+    cur.errors.push(error(withNeurons(stage, n + 1).spec, cur.p, stage.data));
+    cur.note = `Neuron ${n + 1} added, bent at 0 but adding nothing yet: drag its v to give it a say.`;
+    setChosen(n);
     redraw();
   };
   const reset = () => {
     moved.current = false;
     run.current = startRun(stage);
+    setChosen(0);
     redraw();
   };
-  const drag = (key: "w" | "b", i: number, v: number) => {
+  const drag = (key: "w" | "b" | "v", i: number, v: number) => {
     const cur = run.current;
     cur.p = { ...cur.p, [key]: cur.p[key].map((x, j) => (j === i ? v : x)) };
-    cur.errors.push(error(stage.spec, cur.p, stage.data));
+    cur.errors.push(error(live.spec, cur.p, stage.data));
     if (cur.errors.length > 600) cur.errors.splice(0, cur.errors.length - 600);
-    if (cur.status === "revealing") cur.status = "idle";
+    if (cur.status === "revealing" || cur.status === "running") cur.status = "idle";
+    cur.note = undefined;
     moved.current = true;
     redraw();
   };
-  /** Letting go of a bar while the line is green solves it. */
+  /** Letting go of a bar while the line is green solves it; where nothing fits, getting as close as it gets ends it. */
   const release = () => {
     const cur = run.current;
-    const fitsNow = cur.errors[cur.errors.length - 1] < stage.goal;
     const wasMoved = moved.current;
     moved.current = false;
-    if (!wasMoved || !fitsNow || cur.status === "revealing") return redraw();
-    if (cur.status !== "solved" || cur.by !== "you") {
-      cur.status = "solved";
-      cur.by = "you";
-      redraw();
+    if (wasMoved && cur.status !== "revealing" && cur.status !== "running") {
+      const e = last(cur.errors);
+      if (e < stage.goal) celebrate(cur);
+      else if (nearBest(e) && cur.status !== "stuck") {
+        cur.status = "stuck";
+        cur.by = "you";
+      }
     }
-    setParty((n) => n + 1);
+    redraw();
   };
 
   const story = (
@@ -230,7 +335,7 @@ function StageView({
         <div className={`story-outcome ${r.status}`} ref={outcomeRef}>
           <div className="outcome-head">
             {r.status === "solved" ? <Check size={15} strokeWidth={3} /> : <TriangleAlert size={15} />}
-            {r.status === "stuck" ? "No answer fits" : r.by === "you" ? "Solved!" : "The answer"}
+            {r.status === "stuck" ? (r.by === "you" ? "As close as it gets" : "No answer fits") : r.by === "you" ? "Solved!" : "The answer"}
           </div>
           <p>{stage.outcome}</p>
           {next && (
@@ -244,54 +349,132 @@ function StageView({
     </section>
   );
 
-  const names = bars.length > 2;
   const bar = bars.length === 1 ? "the bar" : "the bars";
+  const count = weightCount(live);
   const hint =
     r.status === "revealing"
-      ? bars.length
-        ? "Moving the bars to the answer…"
-        : "The network is finding its weights…"
-      : !bars.length
-        ? outcome
-          ? `The network found its weights in ${r.errors.length - 1} small steps.`
-          : "Too many weights to drag — reveal the answer to watch the network find them."
+      ? mode === "build"
+        ? `Finding the best place for neuron ${chosen + 1}…`
+        : "Moving the bars to the answer…"
+      : r.status === "running"
+        ? bars.length
+          ? "Stepping downhill…"
+          : `Following ${count} arrows at once…`
         : r.status === "stuck"
-          ? "Even the best weights miss the dots."
-          : fits
-            ? moved.current
-              ? "That fits — let go!"
-              : r.by === "reveal"
+          ? r.by === "you"
+            ? (stage.closest ?? "As close as it gets.")
+            : "Even the best weights miss the dots."
+          : fits && moved.current
+            ? "That fits — let go!"
+            : r.status === "solved"
+              ? r.by === "reveal"
                 ? `That’s the answer. Move ${bar} to see how it changes.`
-                : "Solved!"
-            : stage.expect === "solve"
-              ? `Drag ${bar} until the line runs through the dots. It turns green when it fits.`
-              : `Drag ${bar} to fit the dots.`;
+                : mode === "step" && !bars.length
+                  ? `Solved in ${r.errors.length - 1} steps.`
+                  : "Solved!"
+              : (r.note ??
+                (mode === "step"
+                  ? bars.length
+                    ? "One step moves every bar a little along its arrow."
+                    : `${count} weights, ${count} arrows — press Auto to follow them all.`
+                  : mode === "arrows"
+                    ? "Drag each bar the way its arrow points. The line turns green when it fits."
+                    : mode === "build"
+                      ? n === 1
+                        ? "One neuron, one bend. Add a neuron for every turn of the wave."
+                        : `Neuron ${chosen + 1}: b moves its bend, w tilts it, v sets how much it adds.`
+                      : stage.expect === "solve"
+                        ? `Drag ${bar} until the line runs through the dots. It turns green when it fits.`
+                        : `Drag ${bar} to fit the dots.`));
+
+  const names = bars.length > 2 || mode === "build";
+  const label = (key: "w" | "b" | "v", i: number) =>
+    mode === "build"
+      ? `${key}${sub(i)} · ${key === "w" ? "tilt" : key === "b" ? "bend" : "how much"}`
+      : names
+        ? `${key}${sub(i)}`
+        : key === "w"
+          ? "w · weight"
+          : "b · bias";
+
+  const main = mode === "step" ? (
+    <>
+      <button className="btn" onClick={step}>
+        <StepForward size={15} />
+        One step
+      </button>
+      <button className={`btn ${r.status === "running" ? "" : "primary"} auto-btn`} onClick={auto}>
+        {r.status === "running" ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
+        {r.status === "running" ? "Pause" : "Auto"}
+      </button>
+    </>
+  ) : mode === "build" ? (
+    <button className="btn primary reveal-btn" onClick={revealNeuron} disabled={busy}>
+      <Eye size={15} />
+      Reveal neuron {chosen + 1}
+    </button>
+  ) : (
+    <button className="btn primary reveal-btn" onClick={reveal} disabled={busy}>
+      <Eye size={15} />
+      Reveal answer
+    </button>
+  );
 
   const controls = (
     <div className={`fit-panel ${fits ? "fits" : ""}`}>
       <p className="fit-hint" aria-live="polite">
         {hint}
       </p>
-      {bars.length > 0 && (
-        <div className={`fit-bars ${names ? "many" : ""}`}>
-          {bars.map(({ key, i }) => (
-            <FitBar
-              key={`${key}${i}`}
-              label={names ? `${key}${sub(i)}` : key === "w" ? "w · weight" : "b · bias"}
-              color={names ? NEURON_COLORS[i] : undefined}
-              value={r.p[key][i]}
-              fits={fits}
-              onChange={(v) => drag(key, i, v)}
-              onRelease={release}
-            />
+      {mode === "build" && (
+        <div className="neuron-chips" role="group" aria-label="Neurons">
+          {r.p.w.map((_, i) => (
+            <button
+              key={i}
+              className={`neuron-chip ${i === chosen ? "on" : ""}`}
+              style={{ "--c": NEURON_COLORS[i % NEURON_COLORS.length] } as React.CSSProperties}
+              onClick={() => setChosen(i)}
+              aria-label={`Neuron ${i + 1}`}
+              aria-pressed={i === chosen}
+            >
+              {i + 1}
+            </button>
           ))}
+          {n < (stage.maxNeurons ?? 8) && (
+            <button className="btn add-neuron" onClick={addOne}>
+              <Plus size={14} />
+              Add a neuron
+            </button>
+          )}
+        </div>
+      )}
+      {bars.length > 0 && (
+        <div className={`fit-bars ${mode === "build" ? "three" : bars.length > 2 ? "many" : ""}`}>
+          {bars.map(({ key, i }) => {
+            const g = grads?.[key][i];
+            return (
+              <FitBar
+                key={`${key}${i}`}
+                label={label(key, i)}
+                color={names ? NEURON_COLORS[i % NEURON_COLORS.length] : undefined}
+                value={r.p[key][i]}
+                fits={fits}
+                arrow={g === undefined || fits ? undefined : Math.max(-1, Math.min(1, -g / gradScale))}
+                onChange={(v) => drag(key, i, v)}
+                onRelease={release}
+              />
+            );
+          })}
         </div>
       )}
       <div className="controls-row">
-        <button className="btn primary reveal-btn" onClick={reveal} disabled={r.status === "revealing"}>
-          <Eye size={15} />
-          Reveal answer
-        </button>
+        {outcome && next ? (
+          <button className="btn primary next-btn" onClick={next.go} title={next.label}>
+            {next.short}
+            <ArrowRight size={15} />
+          </button>
+        ) : (
+          main
+        )}
         <button className="icon-btn" onClick={reset} aria-label="Start over" title="Start over">
           <RotateCcw size={15} />
         </button>
@@ -300,28 +483,24 @@ function StageView({
     </div>
   );
 
-  const main = (
-    <section className={`panel lesson-main ${stage.spec.hidden > 2 ? "big-net" : ""}`}>
-      <Plot stage={stage} p={r.p} probe={probe} onProbe={setProbe} compact={compact} fits={fits} party={party} />
-      {controls}
-      <div className="lesson-net">
-        <div className="net-head">
-          <Network size={14} />
-          <b>The network</b>
-          <span>
-            computing ŷ for x = <span className="math">{formatNumber(Number(probe.toFixed(2)))}</span>
-          </span>
-        </div>
-        <Diagram stage={stage} p={r.p} x={probe} />
-        <Working stage={stage} p={r.p} x={probe} />
-      </div>
-    </section>
-  );
-
   return (
     <div className="lesson-stage">
       {story}
-      {main}
+      <section className={`panel lesson-main ${mode === "build" ? "build" : n > 2 ? "big-net" : ""}`}>
+        <Plot stage={live} p={r.p} probe={probe} onProbe={setProbe} compact={compact} fits={fits} party={party} chosen={mode === "build" ? chosen : undefined} />
+        {controls}
+        <div className="lesson-net">
+          <div className="net-head">
+            <Network size={14} />
+            <b>The network</b>
+            <span>
+              computing ŷ for x = <span className="math">{formatNumber(Number(probe.toFixed(2)))}</span>
+            </span>
+          </div>
+          <Diagram stage={live} p={r.p} x={probe} chosen={mode === "build" ? chosen : undefined} onChoose={mode === "build" ? setChosen : undefined} />
+          <Working stage={live} p={r.p} x={probe} />
+        </div>
+      </section>
     </div>
   );
 }
@@ -332,6 +511,7 @@ function FitBar({
   color,
   value,
   fits,
+  arrow,
   onChange,
   onRelease,
 }: {
@@ -339,10 +519,23 @@ function FitBar({
   color?: string;
   value: number;
   fits: boolean;
+  /** Which way to go to make the mistakes smaller, −1…1: its sign is the direction, its size how much it matters. */
+  arrow?: number;
   onChange: (v: number) => void;
   onRelease: () => void;
 }) {
   const pos = Math.max(0, Math.min(1, (value - BAR.min) / (BAR.max - BAR.min)));
+  const len = arrow === undefined ? 0 : Math.abs(arrow);
+  // The native change event fires once the bar is let go, after any last input: the surest sign of a let-go.
+  const input = useRef<HTMLInputElement>(null);
+  const released = useRef(onRelease);
+  released.current = onRelease;
+  useEffect(() => {
+    const el = input.current;
+    const on = () => released.current();
+    el?.addEventListener("change", on);
+    return () => el?.removeEventListener("change", on);
+  }, []);
   return (
     <label className={`fit-bar ${fits ? "fits" : ""}`}>
       <span className="fit-bar-label">
@@ -350,20 +543,30 @@ function FitBar({
         {label}
         <b>{fmt(value)}</b>
       </span>
-      <input
-        className="range"
-        type="range"
-        min={BAR.min}
-        max={BAR.max}
-        step={BAR.step}
-        value={Math.round(value / BAR.step) * BAR.step}
-        style={{ "--fill": `${pos * 100}%` } as React.CSSProperties}
-        onChange={(e) => onChange(Number(Number(e.target.value).toFixed(2)))}
-        onPointerUp={onRelease}
-        onTouchEnd={onRelease}
-        onKeyUp={onRelease}
-        aria-label={label}
-      />
+      <span className="fit-track">
+        {arrow !== undefined && len > 0.02 && (
+          <span
+            className={`grad-arrow ${arrow < 0 ? "left" : "right"}`}
+            style={{ left: `calc(10px + ${pos} * (100% - 20px))`, width: `${10 + len * 46}px` } as React.CSSProperties}
+            aria-hidden
+          />
+        )}
+        <input
+          ref={input}
+          className="range"
+          type="range"
+          min={BAR.min}
+          max={BAR.max}
+          step={BAR.step}
+          value={Math.round(value / BAR.step) * BAR.step}
+          style={{ "--fill": `${pos * 100}%` } as React.CSSProperties}
+          onChange={(e) => onChange(Number(Number(e.target.value).toFixed(2)))}
+          onPointerUp={onRelease}
+          onTouchEnd={onRelease}
+          onKeyUp={onRelease}
+          aria-label={label}
+        />
+      </span>
     </label>
   );
 }
@@ -391,9 +594,10 @@ function Working({ stage, p, x }: { stage: Stage; p: Params; x: number }) {
     numbers = `${t.h.map(fmt).join(" + ")} = ${fmt(t.y)}`;
   } else {
     const inner = spec.activation === "relu" ? "ReLU(wᵢ·x + bᵢ)" : "(wᵢ·x + bᵢ)";
-    symbolic = spec.output === "sigmoid" ? `ŷ = σ(Σ vᵢ · ${inner} + c)` : `ŷ = Σ vᵢ · ${inner} + c`;
+    const c = spec.keepC ? "" : " + c";
+    symbolic = spec.output === "sigmoid" ? `ŷ = σ(Σ vᵢ · ${inner}${c})` : `ŷ = Σ vᵢ · ${inner}${c}`;
     const sum = t.parts.reduce((a, b) => a + b, 0) + (spec.bias ? p.c : 0);
-    const terms = spec.hidden <= 2 ? `${t.h.map((h, i) => `${fmt(p.v[i])}×${fmt(h)}`).join(" + ")} ${signed(p.c)}` : "";
+    const terms = spec.hidden <= 2 ? `${t.h.map((h, i) => `${fmt(p.v[i])}×${fmt(h)}`).join(" + ")}${spec.keepC ? "" : ` ${signed(p.c)}`}` : "";
     const on = spec.activation === "relu" ? t.h.filter((h) => h > 0).length : spec.hidden;
     if (spec.output === "sigmoid") numbers = `σ(${terms ? `${terms} = ` : ""}${fmt(sum)}) = ${fmt(sigmoid(sum))}`;
     else numbers = terms ? `${terms} = ${fmt(t.y)}` : `ŷ = ${fmt(t.y)}`;
@@ -470,12 +674,15 @@ function Plot({
   compact,
   fits,
   party,
+  chosen,
 }: {
   stage: Stage;
   p: Params;
   probe: number;
   onProbe: (x: number) => void;
   compact: boolean;
+  /** The neuron you hold, drawn bolder than the rest. */
+  chosen?: number;
   /** The line fits the dots: draw it green. */
   fits: boolean;
   /** Changes each time you solve it by hand, to celebrate. */
@@ -552,7 +759,12 @@ function Plot({
     ctx.clip();
 
     const shares = spec.hidden > 0 && spec.output === "linear";
-    if (shares) for (let i = 0; i < spec.hidden; i += 1) curve(traces.map((t) => t.parts[i]), NEURON_COLORS[i % NEURON_COLORS.length], 1.4, [5, 4]);
+    if (shares)
+      for (let i = 0; i < spec.hidden; i += 1) {
+        ctx.globalAlpha = chosen === undefined || chosen === i ? 1 : 0.45;
+        curve(traces.map((t) => t.parts[i]), NEURON_COLORS[i % NEURON_COLORS.length], chosen === i ? 2.4 : 1.4, [5, 4]);
+        ctx.globalAlpha = 1;
+      }
 
     // Mistakes: from each dot to the answer.
     ctx.strokeStyle = MISS;
@@ -712,7 +924,7 @@ function Glyph({ x, y, kind }: { x: number; y: number; kind: "relu" | "linear" }
   );
 }
 
-function Diagram({ stage, p, x }: { stage: Stage; p: Params; x: number }) {
+function Diagram({ stage, p, x, chosen, onChoose }: { stage: Stage; p: Params; x: number; chosen?: number; onChoose?: (i: number) => void }) {
   const { spec } = stage;
   const n = spec.hidden;
   const labels = n <= 2;
@@ -770,7 +982,13 @@ function Diagram({ stage, p, x }: { stage: Stage; p: Params; x: number }) {
         const r = labels ? 17 : 13.5;
         const on = spec.activation !== "relu" || t.h[i] > 0;
         return (
-          <g key={i} style={{ color }} className={on ? "" : "off"}>
+          <g
+            key={i}
+            style={{ color }}
+            className={`${on ? "" : "off"} ${onChoose ? "choosable" : ""} ${chosen === i ? "chosen" : ""}`}
+            onClick={onChoose && (() => onChoose(i))}
+          >
+            {chosen === i && <circle cx={X.hid} cy={hy(i)} r={r + 4.5} className="chosen-ring" stroke={color} />}
             <circle cx={X.hid} cy={hy(i)} r={r} className="node hid" stroke={color} style={{ fill: color, fillOpacity: 0.08 + 0.5 * Math.min(1, Math.abs(t.h[i]) / scale) }} />
             <text x={X.hid} y={hy(i) + 3.5} className={`hid-value ${labels ? "" : "small"}`}>
               {short(t.h[i])}
