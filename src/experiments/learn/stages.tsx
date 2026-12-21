@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { sample, type NetSpec, type Params, type Point } from "./tinynet";
+import { error, initParams, newTrainer, plateaued, sample, trainStep, type NetSpec, type Params, type Point } from "./tinynet";
 
 /**
  * The path from one neuron to a network. Each stage tries a network on a problem: either it
@@ -19,24 +19,51 @@ export interface Stage {
   init?: Partial<Params>;
   seed?: number;
   lr: number;
-  /** Training steps per animation frame. */
+  /** Training steps per animation frame, when the network finds the answer itself. */
   speed: number;
-  /** Weights you can drag yourself. */
-  sliders?: ("w" | "b")[];
-  /** Solved once the error falls below this. */
+  /** The line fits once the error falls below this. */
   goal: number;
-  /** What happens: this network solves the problem, or gets stuck on it. */
+  /** Whether some weights fit the dots, or none can. */
   expect: "solve" | "stuck";
   intro: ReactNode;
-  /** Shown once it is solved, or once it is clearly stuck. */
+  /** Shown once it fits, or once the answer shows that nothing does. */
   outcome: ReactNode;
   /** The button to the next stage: the fix when stuck, the next problem when solved. */
   next: string;
 }
 
+/**
+ * What training finds from the stage's starting weights: the answer the page reveals. Where you
+ * set the weights by hand it trains until nothing improves, for the neatest answer; otherwise it
+ * stops once the network fits, as you would watch it.
+ */
+export function findAnswer(stage: Stage, maxSteps = 6000): { p: Params; errors: number[]; fits: boolean } {
+  const { spec, data, lr, goal } = stage;
+  const byHand = knobs(stage).length > 0;
+  const p = initParams(spec, stage.seed ?? 1, stage.init);
+  const tr = newTrainer(p);
+  const errors = [error(spec, p, data)];
+  for (let i = 0; i < maxSteps; i += 1) {
+    trainStep(spec, p, tr, data, lr);
+    const e = error(spec, p, data);
+    errors.push(e);
+    if ((!byHand && e < goal) || !Number.isFinite(e) || plateaued(errors)) break;
+  }
+  return { p, errors, fits: errors[errors.length - 1] < goal };
+}
+
+/** The weights you can drag: each neuron's w and b, while there are few enough to set by hand. */
+export function knobs(stage: Stage): { key: "w" | "b"; i: number }[] {
+  const { hidden, bias } = stage.spec;
+  if (hidden > 2) return [];
+  return Array.from({ length: Math.max(1, hidden) }, (_, i) => [{ key: "w" as const, i }, ...(bias ? [{ key: "b" as const, i }] : [])]).flat();
+}
+
 const NEURON: NetSpec = { hidden: 0, activation: "linear", bias: false, output: "linear" };
 const WITH_BIAS: NetSpec = { ...NEURON, bias: true };
 const relu = (hidden: number): NetSpec => ({ hidden, activation: "relu", bias: true, output: "linear" });
+/** Two neurons whose answers are simply added up: few enough weights to set by hand. */
+const pair = (activation: "linear" | "relu"): NetSpec => ({ hidden: 2, activation, bias: true, output: "linear", sumOut: true });
 
 const line = sample((x) => 2 * x, { noise: 0.15, seed: 2 });
 const shifted = sample((x) => 2 * x + 1, { noise: 0.15, seed: 3 });
@@ -45,7 +72,7 @@ const wave = sample((x) => 1.5 * Math.sin(1.4 * x), { count: 41, noise: 0.08, se
 const band = sample((x) => (Math.abs(x) < 1.2 ? 1 : 0), { count: 41, seed: 6 });
 
 /** Two ramps that start out wrong but already face opposite ways. */
-const TWO_RAMPS: Partial<Params> = { w: [0.6, -0.4], b: [0.6, -0.5], v: [0.5, 0.4], c: 0.4 };
+const TWO_RAMPS: Partial<Params> = { w: [0.6, -0.4], b: [0.6, -0.5] };
 
 export const STAGES: Stage[] = [
   {
@@ -57,17 +84,16 @@ export const STAGES: Stage[] = [
     init: { w: [-0.6] },
     lr: 0.04,
     speed: 1,
-    sliders: ["w"],
-    goal: 0.02,
+    goal: 0.06,
     expect: "solve",
     intro: (
       <>
-        A neuron multiplies its input by a <b>weight</b>: <span className="math">ŷ = w·x</span>. The red lines are its mistakes. Drag <b>w</b> until the line runs through the dots — or press <b>Learn</b> and watch it find w by itself.
+        A neuron multiplies its input by a <b>weight</b>: <span className="math">ŷ = w·x</span>. The red lines are its mistakes. Find the <b>w</b> that runs the line through the dots.
       </>
     ),
     outcome: (
       <>
-        It found <b>w ≈ 2</b>. That’s all learning is: nudge each weight a little in the direction that makes the mistakes smaller, again and again.
+        <b>w ≈ 2</b>. Training finds it the way you did: nudge the weight in the direction that makes the mistakes smaller, again and again.
       </>
     ),
     next: "Next problem: y = 2x + 1",
@@ -81,17 +107,16 @@ export const STAGES: Stage[] = [
     init: { w: [-0.6] },
     lr: 0.04,
     speed: 1,
-    sliders: ["w"],
-    goal: 0.05,
+    goal: 0.06,
     expect: "stuck",
     intro: (
       <>
-        These dots follow <span className="math">y = 2x + 1</span>. Can the same neuron fit them? Drag <b>w</b>, then press <b>Learn</b>.
+        These dots follow <span className="math">y = 2x + 1</span>. Can the same neuron fit them? Try <b>w</b>.
       </>
     ),
     outcome: (
       <>
-        It’s stuck. Whatever w is, <span className="math">w·0 = 0</span>: every line this neuron can draw goes through the center. These dots pass 1 above it.
+        No w fits. <span className="math">w·0 = 0</span>, so every line this neuron draws goes through the center — and these dots pass 1 above it.
       </>
     ),
     next: "Add a bias",
@@ -105,17 +130,16 @@ export const STAGES: Stage[] = [
     init: { w: [-0.6], b: [-1] },
     lr: 0.04,
     speed: 1,
-    sliders: ["w", "b"],
-    goal: 0.02,
+    goal: 0.06,
     expect: "solve",
     intro: (
       <>
-        Give the neuron a number of its own to add: <span className="math">ŷ = w·x + b</span>. This <b>bias</b> slides the line up and down.
+        Give the neuron a number of its own to add: <span className="math">ŷ = w·x + b</span>. The <b>weight</b> tilts the line, the <b>bias</b> slides it up and down.
       </>
     ),
     outcome: (
       <>
-        Solved: <b>w ≈ 2, b ≈ 1</b>. Every neuron in a real network has a bias for exactly this reason.
+        <b>w ≈ 2, b ≈ 1</b>. Every neuron in a real network has a bias for exactly this reason.
       </>
     ),
     next: "Next problem: y = |x|",
@@ -129,17 +153,16 @@ export const STAGES: Stage[] = [
     init: { w: [0.8], b: [-0.5] },
     lr: 0.05,
     speed: 2,
-    sliders: ["w", "b"],
-    goal: 0.03,
+    goal: 0.06,
     expect: "stuck",
     intro: (
       <>
-        These dots make a V. Press <b>Learn</b> and see what one neuron does.
+        These dots make a V. Can one neuron follow them?
       </>
     ),
     outcome: (
       <>
-        Stuck again. <span className="math">w·x + b</span> is always a straight line — it can tilt and slide, never bend. The best it can do is a flat line through the middle.
+        <span className="math">w·x + b</span> is always a straight line — it can tilt and slide, never bend. The best it can do is a flat line through the middle.
       </>
     ),
     next: "Use two neurons",
@@ -149,15 +172,15 @@ export const STAGES: Stage[] = [
     problem: "y = |x|",
     title: "Two neurons",
     data: vee,
-    spec: { hidden: 2, activation: "linear", bias: true, output: "linear" },
+    spec: pair("linear"),
     init: TWO_RAMPS,
     lr: 0.03,
     speed: 2,
-    goal: 0.03,
+    goal: 0.06,
     expect: "stuck",
     intro: (
       <>
-        Two neurons look at x, each with its own w and b, and an output neuron adds up what they say. The dashed lines show each one’s share.
+        Two neurons look at x, each with its own w and b, and the answer adds them up: <span className="math">ŷ = (w₁x + b₁) + (w₂x + b₂)</span>. The dashed lines show each one’s share.
       </>
     ),
     outcome: (
@@ -172,15 +195,15 @@ export const STAGES: Stage[] = [
     problem: "y = |x|",
     title: "A bend: ReLU",
     data: vee,
-    spec: relu(2),
+    spec: pair("relu"),
     init: TWO_RAMPS,
     lr: 0.03,
     speed: 1,
-    goal: 0.03,
+    goal: 0.06,
     expect: "solve",
     intro: (
       <>
-        Pass each neuron’s result through <b>ReLU</b>: keep it when it’s positive, otherwise 0. Now each neuron is a ramp with one bend.
+        Pass each neuron’s result through <b>ReLU</b>: keep it when it’s positive, otherwise 0. Now each share is a ramp with one bend. Make the two ramps into a V.
       </>
     ),
     outcome: (
@@ -195,15 +218,15 @@ export const STAGES: Stage[] = [
     problem: "A wave",
     title: "Two bends for a wave?",
     data: wave,
-    spec: relu(2),
+    spec: pair("relu"),
     init: TWO_RAMPS,
     lr: 0.03,
     speed: 2,
-    goal: 0.05,
+    goal: 0.06,
     expect: "stuck",
     intro: (
       <>
-        A wave bends up and down. Can two ramps follow it? Press <b>Learn</b>.
+        A wave bends up and down. Can two ramps follow it?
       </>
     ),
     outcome: (
@@ -226,7 +249,7 @@ export const STAGES: Stage[] = [
     expect: "solve",
     intro: (
       <>
-        Eight ReLU neurons, so up to eight bends. Watch the dashed ramps line up along the wave.
+        Eight ReLU neurons, so up to eight bends — and the answer now weighs each share by its own <b>v</b>, which can turn a ramp upside down. That’s 25 numbers: too many to set by hand, so the network finds them itself.
       </>
     ),
     outcome: (
