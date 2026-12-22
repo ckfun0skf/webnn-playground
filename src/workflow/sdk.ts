@@ -178,6 +178,8 @@ export type View = { title?: string } & (
   | { kind: "image"; width: number; height: number; values: ArrayLike<number> }
   /** One bar per number; `highlight` marks one of them (the chosen move, the right answer). */
   | { kind: "bars"; values: ArrayLike<number>; labels?: string[]; highlight?: number }
+  /** A game world's screen: whatever its code last gave to `ctx.render`. */
+  | { kind: "game"; frame: unknown }
   /** Anything else: shapes on a `width` × `height` area. */
   | { kind: "drawing"; width: number; height: number; shapes: ViewShape[] }
 );
@@ -191,6 +193,8 @@ export interface ViewContext {
   /** Every value of the last run, as the component got and made it. */
   inputs: Record<string, Value>;
   outputs: Record<string, Value>;
+  /** Worlds: what the world's code last drew with `ctx.render` (undefined before any game). */
+  frame?: unknown;
 }
 
 export interface Instance {

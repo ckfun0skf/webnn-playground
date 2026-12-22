@@ -21,6 +21,8 @@ export default {
     return {
       outputs: screen ? { screen: { width: screen.width, height: screen.height, size: screen.width * screen.height } } : { sees: { size: w.inputSize, labels: w.inputLabels } },
       info: [w.name, screen ? `${screen.width}×${screen.height} screen → ${w.outputSize} moves` : `${w.inputSize} senses → ${w.outputSize} moves`],
+      // The picture: the game itself, as its code draws it.
+      view: ({ frame }) => frame && { kind: "game", title: "The game", frame },
       world: { source: w.source, inputSize: w.inputSize, outputSize: w.outputSize, config: w.config ?? {}, screen },
     };
   },
