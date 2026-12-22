@@ -3,7 +3,7 @@ import type { Module } from "../core/nn";
 import { optimizers, type Optimizer } from "../core/optim";
 import { inputOf, order, wireInto, type NodeDoc, type Workflow } from "./graph";
 import { createToolkit } from "./toolkit";
-import { defaultProps, type ComponentModule, type Game, type Instance, type Learns, type Meta, type RunInfo, type Tokens, type Value } from "./sdk";
+import { defaultProps, type ComponentModule, type Game, type Instance, type Learns, type Meta, type RunInfo, type Targets, type Tokens, type Value, type View } from "./sdk";
 
 /*
  * Runs a workflow: builds every component in order, then trains it — by gradient descent when
@@ -58,6 +58,24 @@ export interface LiveTick {
   generation?: Generation;
 }
 
+/** A component's pictures, or why it couldn't draw them. */
+export type NodeViews = { views: View[] } | { error: string };
+
+/** The numbers of the first example in a value. */
+function firstExample(v: Value | undefined): number[] | undefined {
+  if (v === undefined || typeof v === "string") return undefined;
+  if (v instanceof Tensor) {
+    const per = v.shape.length > 1 ? v.size / v.shape[0] : v.size;
+    return Array.from(v.data.subarray(0, per));
+  }
+  if ("ids" in v) return Array.from((v as Tokens).ids.subarray(0, v.shape[1]));
+  const t = v as Targets;
+  if (t.classes) return [t.classes[0]];
+  return t.numbers ? firstExample(t.numbers) : undefined;
+}
+
+const VIEW_KINDS = new Set(["network", "heatmap", "image", "bars", "drawing"]);
+
 interface Built {
   node: NodeDoc;
   mod: ComponentModule;
@@ -101,6 +119,10 @@ export class Runtime {
   private random = createRng(1);
   private worlds = new Map<string, Record<string, unknown>>();
   steps = 0;
+  /** What every component got and made in the last run, for views. */
+  private lastValues: Map<string, Record<string, Value>> | null = null;
+  /** One example, fixed, that views show passing through (when the workflow has examples). */
+  private probe: Map<string, Record<string, Value>> | null = null;
 
   constructor(
     private readonly flow: Workflow,
@@ -184,6 +206,16 @@ export class Runtime {
 
     const ok = Object.values(report).every((r) => !r.error) && this.flow.nodes.length > 0;
     const all = [...this.built.values()];
+    if (ok) {
+      const pick = createRng(this.seed + 99);
+      const given = new Map<string, Record<string, Value>>();
+      try {
+        for (const b of all) if (b.instance.sample) given.set(b.node.id, b.instance.sample(1, pick));
+        this.probe = given.size ? given : null;
+      } catch {
+        this.probe = null;
+      }
+    }
     const methods: Method[] = [];
     const world = all.find((b) => b.instance.world);
     const worldLooped = world && this.flow.wires.some((w) => w.to.node === world.node.id);
@@ -237,6 +269,7 @@ export class Runtime {
       for (const m of b.modules) m.train(training);
       values.set(node.id, b.instance.forward(inputs, { training, ...live }));
     }
+    this.lastValues = values;
     return values;
   }
 
@@ -545,6 +578,47 @@ export class Runtime {
       out.player = live.player;
       out.population = this.population.length;
     }
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Views                                                             */
+  /* ---------------------------------------------------------------- */
+
+  /** Whether any component shows itself. */
+  get viewing(): boolean {
+    return [...this.built.values()].some((b) => b.instance.view);
+  }
+
+  /**
+   * Every component's pictures, made from its weights now and one example passing through:
+   * the fixed example when the workflow has examples, else what it last saw (a game, a frame).
+   */
+  views(): Record<string, NodeViews> {
+    const out: Record<string, NodeViews> = {};
+    const viewers = [...this.built.values()].filter((b) => b.instance.view);
+    if (!viewers.length) return out;
+    noGrad(() => {
+      let values = this.lastValues ?? new Map<string, Record<string, Value>>();
+      if (this.probe) {
+        try {
+          values = this.run(this.probe, false);
+        } catch {
+          // A broken run still leaves the weights to show.
+        }
+      }
+      for (const b of viewers) {
+        try {
+          const inputs = this.inputsOf(b, values, true) ?? {};
+          const outputs = values.get(b.node.id) ?? {};
+          const made = b.instance.view!({ inputs, outputs, input: (p) => firstExample(inputs[p]), output: (p) => firstExample(outputs[p]) });
+          const list = (Array.isArray(made) ? made : made ? [made] : []).filter((v) => v && VIEW_KINDS.has(v.kind));
+          out[b.node.id] = { views: list };
+        } catch (e) {
+          out[b.node.id] = { error: e instanceof Error ? e.message : String(e) };
+        }
+      }
+    });
     return out;
   }
 

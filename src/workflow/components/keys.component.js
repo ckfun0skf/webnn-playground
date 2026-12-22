@@ -26,6 +26,11 @@ export default {
       keys,
       outputs: {},
       info: [keys.map((k) => NAMES[k] ?? k).join(" · ")],
+      view({ input }) {
+        const moves = input("moves");
+        if (!moves) return null;
+        return { kind: "bars", title: "Which key it presses", values: moves, labels: keys.map((k) => NAMES[k] ?? k), highlight: moves.indexOf(Math.max(...moves)) };
+      },
     };
   },
 };

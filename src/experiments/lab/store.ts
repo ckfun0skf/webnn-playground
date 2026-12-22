@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import { BUILTINS, CUSTOM_TEMPLATE } from "../../workflow/builtins";
 import { connect, removeNode, type ComponentShape, type NodeDoc, type PortRef, type Workflow } from "../../workflow/graph";
 import type { FromWorker, GradientSettings, ToWorker } from "../../workflow/protocol";
-import type { BuildReport, EvolutionSettings, LiveTick, Method, Weights } from "../../workflow/runtime";
+import type { BuildReport, EvolutionSettings, LiveTick, Method, NodeViews, Weights } from "../../workflow/runtime";
 import { defaultProps, type ComponentModule, type PropValue } from "../../workflow/sdk";
 import { resolveSources } from "../../workflow/sources";
 import { TEMPLATES } from "../../workflow/templates";
@@ -22,6 +22,8 @@ export interface LabState {
   shapeErrors: Record<string, string>;
   selected: string | null;
   report: BuildReport | null;
+  /** Each component's pictures, by node id, as it trains. */
+  views: Record<string, NodeViews>;
   building: boolean;
   training: boolean;
   method: Method;
@@ -103,7 +105,7 @@ function getWorker(): Worker {
     if (m.type === "built") {
       if (m.build !== buildNo) return;
       const s = useLab.getState();
-      set({ report: m.report, building: false, training: false, method: m.report.methods.includes(s.method) ? s.method : (m.report.methods[0] ?? s.method) });
+      set({ views: {}, report: m.report, building: false, training: false, method: m.report.methods.includes(s.method) ? s.method : (m.report.methods[0] ?? s.method) });
       inflight = false;
       pace();
     } else if (m.type === "progress") {
@@ -117,6 +119,8 @@ function getWorker(): Worker {
       const { scores } = useLab.getState();
       const g = m.generation;
       set({ scores: { x: [...scores.x, g.generation], best: [...scores.best, g.best], mean: [...scores.mean, g.mean] }, frames: g.frames ?? null });
+    } else if (m.type === "views") {
+      if (m.build === buildNo) set({ views: m.views });
     } else if (m.type === "stopped") {
       set({ training: false, stopped: m.error ?? null });
     } else if (m.type === "ticked") {
@@ -231,6 +235,7 @@ export const useLab = create<LabState>()(
         shapeErrors: {},
         selected: null,
         report: null,
+        views: {},
         building: true,
         training: false,
         method: "gradient",

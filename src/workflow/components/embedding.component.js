@@ -17,6 +17,10 @@ export default {
     return {
       outputs: { out: { size: D, seq } },
       info: [`${vocab} tokens × ${D} numbers`],
+      view() {
+        const rows = Math.min(vocab, 24);
+        return { kind: "heatmap", title: `The numbers of the first ${rows} tokens`, rows, cols: D, values: tokens.weight.data.subarray(0, rows * D) };
+      },
       forward({ tokens: t }) {
         const [B, T] = t.shape;
         let x = tokens.lookup(t.ids, [B, T]);

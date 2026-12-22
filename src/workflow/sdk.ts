@@ -131,6 +131,68 @@ export interface CreateContext {
  */
 export type Learns = "both" | "gradient" | "evolution" | "none";
 
+/* ------------------------------------------------------------------ */
+/* Views: how a component shows itself                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A colour: any CSS colour, or a number from −1 to 1 that the Lab colours for you (blue below
+ * zero, orange above, brighter further from zero), so every picture reads the same way.
+ */
+export type ViewColor = string | number;
+
+/** One thing to draw in a `drawing`, in its own units (see `width` and `height`). */
+export type ViewShape =
+  | { type: "circle"; x: number; y: number; r: number; fill?: ViewColor; stroke?: ViewColor; width?: number; opacity?: number }
+  | { type: "line"; x1: number; y1: number; x2: number; y2: number; stroke?: ViewColor; width?: number; opacity?: number }
+  | { type: "rect"; x: number; y: number; w: number; h: number; fill?: ViewColor; stroke?: ViewColor; radius?: number; opacity?: number }
+  | { type: "text"; x: number; y: number; text: string; size?: number; fill?: ViewColor; anchor?: "start" | "middle" | "end" };
+
+/**
+ * A picture of a component, as data: the component makes it beside its code, and the Lab draws
+ * it on the component's card and, bigger, in its settings, live while it trains.
+ */
+export type View = { title?: string } & (
+  | {
+      /** Neurons in columns, joined by their weights. */
+      kind: "network";
+      /** Neurons in each column, the inputs first. */
+      layers: number[];
+      /** Between each column and the next: `layers[i] × layers[i+1]` weights, row by row. */
+      weights: ArrayLike<number>[];
+      /** Optional: each neuron's output for one example, column by column, the inputs first. */
+      activations?: ArrayLike<number>[];
+      /** Optional: a name for each column. */
+      labels?: string[];
+    }
+  | {
+      /** A grid of numbers as colours: weights, attention, a table. */
+      kind: "heatmap";
+      rows: number;
+      cols: number;
+      values: ArrayLike<number>;
+      rowLabels?: string[];
+      colLabels?: string[];
+    }
+  /** A picture: one brightness (0…1) per pixel, row by row. */
+  | { kind: "image"; width: number; height: number; values: ArrayLike<number> }
+  /** One bar per number; `highlight` marks one of them (the chosen move, the right answer). */
+  | { kind: "bars"; values: ArrayLike<number>; labels?: string[]; highlight?: number }
+  /** Anything else: shapes on a `width` × `height` area. */
+  | { kind: "drawing"; width: number; height: number; shapes: ViewShape[] }
+);
+
+/** What `view` is given: what reached the component and what it made, for one example. */
+export interface ViewContext {
+  /** The numbers on an input, for the first example of the last run (undefined before any). */
+  input(port: string): number[] | undefined;
+  /** The numbers on an output, likewise. */
+  output(port: string): number[] | undefined;
+  /** Every value of the last run, as the component got and made it. */
+  inputs: Record<string, Value>;
+  outputs: Record<string, Value>;
+}
+
 export interface Instance {
   /** Which training methods may change this component's weights. */
   learns?: Learns;
@@ -176,6 +238,11 @@ export interface Instance {
    * chance `rate`, gets normal noise of size `strength`.
    */
   mutate?(weights: Float32Array[], random: () => number, rate: number, strength: number): void;
+  /**
+   * Optional: how to show this component — a picture (or several) made from its weights and the
+   * example passing through it. Called again and again while it trains, so keep it quick.
+   */
+  view?(ctx: ViewContext): View | View[] | null | undefined;
 }
 
 export interface ComponentModule {

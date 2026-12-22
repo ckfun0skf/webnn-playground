@@ -18,6 +18,10 @@ export default {
       learns: "none",
       outputs: { out: { size: w * h } },
       info: [`${W}×${H} → ${w}×${h} = ${w * h} numbers`],
+      view({ output }) {
+        const blocks = output("out");
+        return blocks && { kind: "image", title: "What it hands on", width: w, height: h, values: blocks };
+      },
       forward({ screen }) {
         const B = screen.shape[0];
         const out = new Float32Array(B * w * h);

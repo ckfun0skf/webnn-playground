@@ -8,12 +8,13 @@ import { sourceOptions } from "../../workflow/sources";
 import { TEMPLATES } from "../../workflow/templates";
 import { CATEGORY_COLORS } from "./Canvas";
 import { shapeOf, useLab } from "./store";
+import { ViewPicture } from "./ViewPicture";
 
 const CodeEditor = lazy(() => import("../../ui/CodeEditor"));
 
 /** The selected component: what it does, its settings, and its code. */
 export function Inspector() {
-  const { flow, shapes, shapeErrors, selected, report } = useLab();
+  const { flow, shapes, shapeErrors, selected, report, views } = useLab();
   const node = flow.nodes.find((n) => n.id === selected);
   if (!node) return <Overview />;
   const s = shapeOf(node.type, shapes);
@@ -58,6 +59,24 @@ export function Inspector() {
           </span>
         </div>
       )}
+      {(() => {
+        const v = views[node.id];
+        if (!v || r?.error) return null;
+        if ("error" in v)
+          return (
+            <p className="wf-insp-error">
+              <TriangleAlert size={13} />
+              Its view failed: {v.error}
+            </p>
+          );
+        return v.views.length ? (
+          <div className="wf-insp-views">
+            {v.views.map((view, i) => (
+              <ViewPicture key={i} view={view} size="full" />
+            ))}
+          </div>
+        ) : null;
+      })()}
       {s && Object.keys(s.props).length > 0 && (
         <div className="wf-props">
           {Object.entries(s.props).map(([key, def]) => (

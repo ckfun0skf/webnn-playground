@@ -1,5 +1,5 @@
 import type { Workflow } from "./graph";
-import type { BuildReport, EvolutionSettings, Generation, LiveTick, Method, Sources, Weights } from "./runtime";
+import type { BuildReport, EvolutionSettings, Generation, LiveTick, Method, NodeViews, Sources, Weights } from "./runtime";
 import type { ComponentShape } from "./graph";
 
 /** Messages between the Lab and its workflow worker, where components are built, trained and run. */
@@ -28,4 +28,6 @@ export type FromWorker =
   | { type: "generation"; generation: Generation }
   | { type: "stopped"; error?: string }
   | { type: "reply"; id: number; text?: string; frames?: unknown[]; fitness?: number; weights?: Weights; error?: string }
-  | { type: "ticked"; tick?: LiveTick; error?: string };
+  | { type: "ticked"; tick?: LiveTick; error?: string }
+  /** Each component's pictures, by node id: after building, and every so often while it runs. */
+  | { type: "views"; build: number; views: Record<string, NodeViews> };

@@ -80,6 +80,13 @@ export const CUSTOM_TEMPLATE = `export default {
       outputs: { out: { size: props.size } },
       info: [\`\${inputs.in.size} → \${props.size}\`],
       forward: ({ in: x }) => ({ out: nn.act(props.bend, nn.add(nn.matmul(x, w), b)) }),
+      // Optional — how it looks, on its card and in its settings, redrawn as it trains.
+      // Return a picture as data: "network", "heatmap", "image", "bars", or a "drawing" of
+      // circles, lines, rects and text. input(port) / output(port) give one example's numbers.
+      view: ({ output }) => [
+        { kind: "heatmap", title: "Its weights", rows: inputs.in.size, cols: props.size, values: w.data },
+        { kind: "bars", title: "What it hands on, for one example", values: output("out") ?? [] },
+      ],
       // Optional — how neuroevolution changes it. Without it, weights get a little noise.
       // mutate(weights, random, rate, strength) { … },
       // Optional — "both" (default), "gradient", "evolution" or "none".

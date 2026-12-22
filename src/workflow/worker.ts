@@ -42,6 +42,17 @@ const yieldNow = () =>
   });
 
 let rt: Runtime | null = null;
+let build = 0;
+let viewedAt = 0;
+
+/** Sends the components' pictures, at most every `gap` ms (0: now). */
+function sendViews(gap = 400) {
+  if (!rt?.viewing) return;
+  const now = performance.now();
+  if (now - viewedAt < gap) return;
+  viewedAt = now;
+  post({ type: "views", build, views: rt.views() });
+}
 let running: Extract<ToWorker, { type: "train" }> | null = null;
 let token = 0;
 
@@ -54,8 +65,10 @@ async function loop(t: number) {
       while (performance.now() - start < 50) loss = rt.trainStep(running.gradient.batch, running.gradient.lr);
       if (!Number.isFinite(loss)) throw new Error("The error became infinite: try a smaller learning rate.");
       post({ type: "progress", steps: rt.steps, loss });
+      sendViews();
     } else {
       post({ type: "generation", generation: await rt.evolve(running.evolution) });
+      sendViews(0);
     }
     await yieldNow();
     void loop(t);
@@ -85,7 +98,9 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     const report = await next.build();
     if (m.weights) next.setWeights(m.weights);
     rt = next;
+    build = m.build;
     post({ type: "built", build: m.build, report });
+    sendViews(0);
   } else if (m.type === "inspect") {
     try {
       post({ type: "inspected", id: m.id, shape: shapeOf(await loadComponent(m.code)) });
@@ -99,6 +114,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   } else if (m.type === "pause") {
     running = null;
     token += 1;
+    sendViews(0);
   } else if (m.type === "answer") {
     reply(m.id, () => ({ text: rt!.answer(m.question) }));
   } else if (m.type === "write") {
@@ -110,6 +126,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   } else if (m.type === "tick") {
     try {
       post({ type: "ticked", tick: rt ? rt.tick(m.pixels, m.time, m.evolve) : undefined });
+      sendViews();
     } catch (e) {
       post({ type: "ticked", error: e instanceof Error ? e.message : String(e) });
     }

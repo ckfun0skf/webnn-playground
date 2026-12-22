@@ -131,6 +131,35 @@ describe("workflow runtime", () => {
     expect(generation!.best).toBeCloseTo(ended[3], 5);
   });
 
+  it("shows each component: the network lights up for one example, and its picture follows training", async () => {
+    const { rt, flow } = await runtimeFor("numbers");
+    const views = rt.views();
+    const net = flow.nodes.find((n) => n.type === "network")!.id;
+    const goal = flow.nodes.find((n) => n.type === "answer")!.id;
+    const pic = views[net];
+    expect("views" in pic && pic.views[0].kind).toBe("network");
+    const before = "views" in pic && pic.views[0].kind === "network" ? pic.views[0] : null;
+    expect(before!.activations).toHaveLength(before!.layers.length);
+    expect(before!.weights[0]).toHaveLength(before!.layers[0] * before!.layers[1]);
+    const odds = views[goal];
+    expect("views" in odds && odds.views[0].kind).toBe("bars");
+    const w0 = Array.from(before!.weights[0]);
+    for (let i = 0; i < 20; i += 1) rt.trainStep(16, 0.01);
+    const after = rt.views()[net];
+    expect("views" in after && after.views[0].kind === "network" && Array.from(after.views[0].weights[0])).not.toEqual(w0);
+  });
+
+  it("reports a view that fails, without breaking the workflow", async () => {
+    const broken = { ...modules.network, create: async (ctx: Parameters<(typeof modules.network)["create"]>[0]) => ({ ...(await modules.network.create(ctx)), view: () => { throw new Error("no picture"); } }) };
+    const flow = structuredClone(TEMPLATES.find((t) => t.id === "numbers")!.flow);
+    const sources = await resolveSources(flow, modules, async () => undefined);
+    const rt = new Runtime(flow, { ...modules, network: broken }, sources, load, 3);
+    const report = await rt.build();
+    expect(report.methods).toEqual(["gradient"]);
+    const net = flow.nodes.find((n) => n.type === "network")!.id;
+    expect(rt.views()[net]).toEqual({ error: "no picture" });
+  });
+
   it("saves its weights and puts them back after a rebuild", async () => {
     const a = await runtimeFor("numbers");
     for (let i = 0; i < 50; i += 1) a.rt.trainStep(32, 0.01);
