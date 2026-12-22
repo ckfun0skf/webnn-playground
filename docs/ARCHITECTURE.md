@@ -166,6 +166,7 @@ export default {
       outputs: { out: { size: props.size } },
       info: [`${inputs.in.size} → ${props.size}`],
       forward: ({ in: x }) => ({ out: nn.act("tanh", nn.add(nn.matmul(x, w), b)) }),
+      view: ({ input, output }) => ({ kind: "heatmap", rows: inputs.in.size, cols: props.size, values: w.data }),
       // optional: learns ("both" | "gradient" | "evolution" | "none"), mutate(weights, random, rate, strength)
     };
   },
@@ -173,6 +174,7 @@ export default {
 ```
 
 - **Settings (`props`)** are the component's attributes, defined in its code: `number`, `select`, `boolean`, `text` (optionally `multiline`), `color` and `source` (data looked up before building). Each copy of the component on the canvas keeps its own values and its own name; the Lab draws a field for each, with `hint` under it, and `card: true` also shows the value on the component's card.
+- **Views (`view`)** are how a component shows itself. `view({ input, output, inputs, outputs })` returns a picture (or a list of them) as plain data: `network` (neurons in columns joined by their weights, lit by one example), `heatmap`, `image`, `bars` (with one `highlight`), or a free `drawing` of circles, lines, rects and text. Colours may be numbers from −1 to 1, which the Lab paints blue to orange. The runtime calls `view` beside the component's code in the worker — on a fixed example when the workflow has examples, else on what it last saw (a game, a shared screen's frame) — and sends the pictures every 0.4 s while training; `ViewPicture.tsx` draws the first on the component's card and all of them in its settings. No component code runs on the page. A view that throws shows its error in the settings and changes nothing else.
 - **`sdk.ts`** defines the contract: port types, prop kinds, the instance a component returns. A component can be a data source (`data`, `sample`), a layer (`forward`), a goal (`loss`, `answer`, `ask`/`decode` for writing), or a game world (`world`: an environment module from the Library or the templates, which calls the network and reports fitness).
 - **`toolkit.ts`** gives `create` its `nn`: tensor ops with autograd, `param`, `use(layer)` for the `core/nn` layers, activations, tokenizers (`text.build`) and table encoding. Every weight made through it is registered with the runtime.
 - **`graph.ts`** holds the workflow document and its rules: which wires fit (matching types, no cycles except a world's `loop` input, one wire per input), and the order to run components in.

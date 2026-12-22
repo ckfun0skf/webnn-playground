@@ -4,6 +4,7 @@ import { formatNumber } from "../../ui/controls";
 import { wireProblem, type NodeDoc, type PortRef } from "../../workflow/graph";
 import { PORT_TYPES, type PortType, type PropDef, type PropValue } from "../../workflow/sdk";
 import { shapeOf, useLab } from "./store";
+import { ViewPicture } from "./ViewPicture";
 
 /*
  * The workflow canvas. Drag the background to look around; pinch, Ctrl + wheel or the buttons to
@@ -62,7 +63,7 @@ interface Pending {
 }
 
 export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
-  const { flow, shapes, report, selected, select, moveNode, connect, disconnect } = useLab();
+  const { flow, shapes, report, selected, select, moveNode, connect, disconnect, views } = useLab();
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setViewState] = useState<View>({ x: 0, y: 0, k: 1 });
   const viewRef = useRef(view);
@@ -157,6 +158,23 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
       return { x: Math.round(p.x - NODE_W / 2), y: Math.round(p.y - HEAD / 2) };
     },
   }));
+
+  // When the canvas changes size (the panel below it grows), what was in the middle stays there.
+  useEffect(() => {
+    const el = scroller.current!;
+    let last = { w: el.clientWidth, h: el.clientHeight };
+    const ro = new ResizeObserver(() => {
+      const now = { w: el.clientWidth, h: el.clientHeight };
+      if (!now.w || !now.h) return;
+      if (last.w && last.h && (now.w !== last.w || now.h !== last.h)) {
+        const v = viewRef.current;
+        setView({ ...v, x: v.x + (now.w - last.w) / 2, y: v.y + (now.h - last.h) / 2 });
+      }
+      last = now;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [setView]);
 
   // The wheel scrolls the view; with Ctrl (or a trackpad pinch) it zooms.
   useEffect(() => {
@@ -464,6 +482,15 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
                     ))}
                 </div>
               )}
+              {(() => {
+                const v = views[node.id];
+                const first = v && "views" in v ? v.views[0] : undefined;
+                return first && !r?.error ? (
+                  <div className="wf-node-view" onPointerDown={() => select(node.id)}>
+                    <ViewPicture view={first} size="card" />
+                  </div>
+                ) : null;
+              })()}
               {(r?.error || (r?.info.length ?? 0) > 0) && (
                 <div className="wf-node-info" onPointerDown={() => select(node.id)}>
                   {r?.error ? (

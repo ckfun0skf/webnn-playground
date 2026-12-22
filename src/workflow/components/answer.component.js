@@ -22,6 +22,12 @@ export default {
         return kind === "classes" ? nn.crossEntropy(y, answers.classes) : nn.mseLoss(y, answers.numbers);
       },
       answer: ({ guess }) => out.forward(guess),
+      // Classes: its odds for each, on one example; the right one is green.
+      view({ inputs: got }) {
+        if (kind !== "classes" || !got.guess) return null;
+        const odds = Array.from(nn.softmax(out.forward(got.guess)).data.subarray(0, size));
+        return { kind: "bars", title: "Its odds for one example (green: the right answer)", values: odds, labels, highlight: got.answers?.classes?.[0] };
+      },
     };
   },
 };

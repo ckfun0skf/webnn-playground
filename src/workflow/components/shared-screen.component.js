@@ -17,6 +17,10 @@ export default {
       feed: { port: "screen", width, height, fps },
       outputs: { screen: { width, height, size: width * height } },
       info: [`${width}×${height} pixels, ${fps} frames a second`],
+      view({ output }) {
+        const pixels = output("screen");
+        return pixels && { kind: "image", title: "What it sees", width, height, values: pixels };
+      },
     };
   },
 };

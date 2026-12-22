@@ -45,6 +45,29 @@ export default {
         }
         return { out: x };
       },
+      // The picture: every neuron in columns, joined by its weights (orange above zero, blue
+      // below), lit by what one example makes it output.
+      view({ input }) {
+        const seen = input("in");
+        let acts;
+        if (seen) {
+          let x = nn.tensor(seen.slice(-inputs.in.size), [1, inputs.in.size]);
+          acts = [Array.from(x.data)];
+          for (const l of layers) {
+            x = nn.add(nn.matmul(x, l.w), l.b);
+            if (l.bend) x = nn.act(props.activation, x);
+            acts.push(Array.from(x.data));
+          }
+        }
+        return {
+          kind: "network",
+          title: seen ? "One example passing through" : "Its weights",
+          layers: [inputs.in.size, ...shape],
+          weights: layers.map((l) => l.w.data),
+          activations: acts,
+          labels: ["in", ...shape.map((_, i) => (i === shape.length - 1 ? "out" : `layer ${i + 1}`))],
+        };
+      },
     };
   },
 };
