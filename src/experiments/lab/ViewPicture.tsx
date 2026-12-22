@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { EnvironmentView } from "../evolution/EnvironmentView";
 import type { View, ViewColor, ViewShape } from "../../workflow/sdk";
 
 /*
@@ -41,6 +42,10 @@ export function ViewPicture({ view, size }: { view: View; size: Size }) {
       <Pixels width={view.width} height={view.height} values={view.values} size={size} />
     ) : view.kind === "bars" ? (
       <Bars view={view} size={size} />
+    ) : view.kind === "game" ? (
+      <div className="wf-game">
+        <EnvironmentView view={view.frame} compact={size === "card"} />
+      </div>
     ) : (
       <Drawing view={view} />
     );

@@ -32,7 +32,7 @@ export interface BuildReport {
   /** Whether it writes text. */
   writes: boolean;
   /** A world's screen or senses and moves, when it plays one. */
-  plays?: { name: string; moves: number };
+  plays?: { name: string; moves: number; settings: WorldSetting[] };
   /**
    * Live: it watches frames fed from outside (a shared screen). `scored` when a referee says
    * when games start and end, which is what neuroevolution needs; `keys` when it presses keys.
@@ -74,7 +74,7 @@ function firstExample(v: Value | undefined): number[] | undefined {
   return t.numbers ? firstExample(t.numbers) : undefined;
 }
 
-const VIEW_KINDS = new Set(["network", "heatmap", "image", "bars", "drawing"]);
+const VIEW_KINDS = new Set(["network", "heatmap", "image", "bars", "game", "drawing"]);
 
 interface Built {
   node: NodeDoc;
@@ -97,7 +97,32 @@ export interface EvolutionSettings {
   rate: number;
   /** How much a changed weight moves (standard deviation). */
   strength: number;
+  /** How many of the best go on unchanged. */
   elites: number;
+  /** Games each player plays; its score is their average (default 1). */
+  games?: number;
+  /** The world's own settings, by key (see `BuildReport.plays.settings`). */
+  world?: Record<string, number>;
+}
+
+/** A number a world lets you set, as its code declares it. */
+export interface WorldSetting {
+  key: string;
+  label: string;
+  default: number;
+  min: number;
+  max: number;
+  step?: number;
+}
+
+export interface PlayOptions {
+  /** Keep every frame. */
+  record?: boolean;
+  maxSteps?: number;
+  /** The world's own settings. */
+  world?: Record<string, number>;
+  /** Called after each frame, for a game to watch as it is played; return false to stop it. */
+  onFrame?: (frame: unknown) => Promise<boolean> | boolean;
 }
 
 export interface Generation {
@@ -123,6 +148,8 @@ export class Runtime {
   private lastValues: Map<string, Record<string, Value>> | null = null;
   /** One example, fixed, that views show passing through (when the workflow has examples). */
   private probe: Map<string, Record<string, Value>> | null = null;
+  /** What the world last drew. */
+  private frame: unknown;
 
   constructor(
     private readonly flow: Workflow,
@@ -221,6 +248,7 @@ export class Runtime {
     const worldLooped = world && this.flow.wires.some((w) => w.to.node === world.node.id);
     if (ok && all.some((b) => b.instance.loss) && all.some((b) => b.instance.sample) && all.some((b) => b.params.length && allows(b.learns, "gradient"))) methods.push("gradient");
     if (ok && world && worldLooped && all.some((b) => b.params.length && allows(b.learns, "evolution"))) methods.push("evolution");
+    const settings = world ? await this.worldSettings(world.instance.world!.source) : [];
     const feeder = all.find((b) => b.instance.feed);
     const scored = !!feeder && all.some((b) => b.instance.referee);
     if (ok && scored && !methods.includes("evolution") && all.some((b) => b.params.length && allows(b.learns, "evolution"))) methods.push("evolution");
@@ -233,7 +261,7 @@ export class Runtime {
       weights: all.reduce((s, b) => s + b.params.reduce((t, p) => t + p.size, 0), 0),
       ask: ok && asker && goal ? asker.instance.ask : undefined,
       writes: ok && !!goal && !!this.writer(),
-      plays: ok && world && worldLooped ? { name: String(world.instance.info?.[0] ?? "World"), moves: world.instance.world!.outputSize } : undefined,
+      plays: ok && world && worldLooped ? { name: String(world.instance.info?.[0] ?? "World"), moves: world.instance.world!.outputSize, settings } : undefined,
       live: ok && feeder ? { width: feeder.instance.feed!.width, height: feeder.instance.feed!.height, fps: feeder.instance.feed!.fps, scored, keys } : undefined,
     };
   }
@@ -364,6 +392,8 @@ export class Runtime {
   private generation = 0;
   private bestEver = -Infinity;
   private champion: Float32Array | null = null;
+  /** Mid-generation: the weights are some player's, not the champion's. */
+  private evolving = false;
 
   private genes() {
     return this.trainable("evolution");
@@ -414,6 +444,16 @@ export class Runtime {
     return m as { sessionStart(ctx: unknown): Promise<void>; playgroundDefinition?: { parameters?: { key: string; default: unknown }[] } };
   }
 
+  /** The numbers a world's code lets people set. */
+  private async worldSettings(source: string): Promise<WorldSetting[]> {
+    try {
+      const list = ((await this.worldModule(source)).playgroundDefinition?.parameters ?? []) as (WorldSetting & { type?: string })[];
+      return list.filter((p) => p.type === "number" && [p.default, p.min, p.max].every(Number.isFinite)).map(({ key, label, default: d, min, max, step }) => ({ key, label, default: d, min, max, step }));
+    } catch {
+      return []; // Its code fails to load: playing it says why.
+    }
+  }
+
   /** What the network does when the world shows it `input`. */
   private act(world: Built, input: readonly number[]): number[] {
     const w = world.instance.world!;
@@ -425,7 +465,7 @@ export class Runtime {
   }
 
   /** Plays one game with the current weights; returns its score and, if asked, every frame. */
-  async play(seed: number, record = false, maxSteps = 3000): Promise<{ fitness: number; frames: unknown[] }> {
+  async play(seed: number, { record = false, maxSteps = 3000, world: settings, onFrame }: PlayOptions = {}): Promise<{ fitness: number; frames: unknown[] }> {
     const world = [...this.built.values()].find((b) => b.instance.world);
     if (!world) throw new Error("This workflow has no world.");
     const w = world.instance.world!;
@@ -435,19 +475,35 @@ export class Runtime {
     const frames: unknown[] = [];
     let fitness: number | null = null;
     let steps = 0;
+    const signal = { aborted: false };
+    let drawn = false;
+    // Shows a new frame, if there is one, before the game goes on.
+    const show = async () => {
+      if (!drawn || !onFrame) return;
+      drawn = false;
+      if ((await onFrame(this.frame)) === false) signal.aborted = true;
+    };
     const ctx = {
       network: { predict: async (input: readonly number[]) => noGrad(() => this.act(world, input)) },
       finish: async (r: { fitness: number }) => void (fitness = Number(r.fitness)),
       report: () => {},
-      render: (view: unknown) => void (record && frames.push(view)),
+      render: (view: unknown) => {
+        this.frame = view;
+        drawn = true;
+        if (record) frames.push(view);
+      },
       random: () => random(),
-      step: async () => (steps += 1) < maxSteps,
-      yield: async () => {},
-      signal: { aborted: false },
+      step: async () => {
+        await show();
+        return !signal.aborted && (steps += 1) < maxSteps;
+      },
+      yield: show,
+      signal,
       session: { sessionId: `s${seed}`, generation: this.generation, candidateIndex: 0, seed },
-      config: { ...defaults, ...w.config, randomSeed: seed },
+      config: { ...defaults, ...w.config, ...settings, randomSeed: seed },
     };
     await mod.sessionStart(ctx);
+    await show();
     return { fitness: fitness ?? 0, frames };
   }
 
@@ -458,17 +514,28 @@ export class Runtime {
   }
 
   /** Breeds one generation: everyone plays the same game, the best breed the next. */
-  async evolve(s: EvolutionSettings): Promise<Generation> {
+  async evolve(s: EvolutionSettings, record = true): Promise<Generation> {
     this.seedPopulation(s);
-    const seed = this.seed * 1000 + this.generation;
+    const seed = this.seed * 1000 + this.generation * 10;
+    const games = Math.min(10, Math.max(1, Math.round(s.games ?? 1)));
     const scores: number[] = [];
-    for (const genome of this.population) {
-      this.write_(genome);
-      scores.push((await this.play(seed)).fitness);
+    this.evolving = true;
+    let frames: unknown[] | undefined;
+    let ranking: ReturnType<Runtime["rank"]>;
+    try {
+      for (const genome of this.population) {
+        this.write_(genome);
+        let sum = 0;
+        for (let g = 0; g < games; g += 1) sum += (await this.play(seed + g, { world: s.world })).fitness;
+        scores.push(sum / games);
+      }
+      ranking = this.rank(scores);
+      this.write_(ranking.best.g);
+      if (record) frames = (await this.play(seed, { record, world: s.world })).frames;
+    } finally {
+      this.evolving = false;
     }
-    const { best, ranked } = this.rank(scores);
-    this.write_(best.g);
-    const { frames } = await this.play(seed, true);
+    const { best, ranked } = ranking;
     this.breed(ranked, s);
     return { generation: this.generation, best: best.f, mean: scores.reduce((a, b) => a + b, 0) / scores.length, bestEver: this.bestEver, frames };
   }
@@ -493,7 +560,7 @@ export class Runtime {
       }
       return w.g;
     };
-    const next = ranked.slice(0, s.elites).map((r) => r.g);
+    const next = ranked.slice(0, Math.min(s.elites, s.population - 1)).map((r) => r.g);
     while (next.length < s.population) {
       const a = pickParent();
       const b = pickParent();
@@ -593,14 +660,15 @@ export class Runtime {
   /**
    * Every component's pictures, made from its weights now and one example passing through:
    * the fixed example when the workflow has examples, else what it last saw (a game, a frame).
+   * `last`: what it last saw either way, such as the question just asked.
    */
-  views(): Record<string, NodeViews> {
+  views(last = false): Record<string, NodeViews> {
     const out: Record<string, NodeViews> = {};
     const viewers = [...this.built.values()].filter((b) => b.instance.view);
     if (!viewers.length) return out;
     noGrad(() => {
       let values = this.lastValues ?? new Map<string, Record<string, Value>>();
-      if (this.probe) {
+      if (this.probe && !(last && this.lastValues)) {
         try {
           values = this.run(this.probe, false);
         } catch {
@@ -611,7 +679,7 @@ export class Runtime {
         try {
           const inputs = this.inputsOf(b, values, true) ?? {};
           const outputs = values.get(b.node.id) ?? {};
-          const made = b.instance.view!({ inputs, outputs, input: (p) => firstExample(inputs[p]), output: (p) => firstExample(outputs[p]) });
+          const made = b.instance.view!({ inputs, outputs, frame: b.instance.world ? this.frame : undefined, input: (p) => firstExample(inputs[p]), output: (p) => firstExample(outputs[p]) });
           const list = (Array.isArray(made) ? made : made ? [made] : []).filter((v) => v && VIEW_KINDS.has(v.kind));
           out[b.node.id] = { views: list };
         } catch (e) {
@@ -628,7 +696,7 @@ export class Runtime {
 
   /** Every component's weights: the best player's, after neuroevolution. */
   weights(): Weights {
-    const playing = this.live.evolving && this.champion ? this.read() : null;
+    const playing = (this.live.evolving || this.evolving) && this.champion ? this.read() : null;
     if (playing) this.write_(this.champion!);
     const out: Weights = {};
     for (const b of this.built.values()) if (b.params.length) out[b.node.id] = b.params.map((p) => ({ shape: [...p.shape], data: Array.from(p.data) }));

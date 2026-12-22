@@ -82,6 +82,29 @@ describe("workflow runtime", () => {
     expect(g2.frames!.length).toBeGreaterThan(0);
   });
 
+  it("plays a game to watch, by the world's own settings, and stops when told to", async () => {
+    const { rt, report } = await runtimeFor("snake");
+    expect(report.plays!.settings.map((x) => x.key)).toEqual(["maxStepWithoutApple"]);
+    let seen = 0;
+    await rt.play(5, { world: { maxStepWithoutApple: 5 }, onFrame: () => (seen += 1) > 0 });
+    expect(seen).toBeGreaterThan(1);
+    // The world's card shows the game, and the network the senses of that very moment.
+    const pic = rt.views().world;
+    expect("views" in pic && pic.views[0].kind).toBe("game");
+    seen = 0;
+    await rt.play(5, { onFrame: () => (seen += 1) < 2 });
+    expect(seen).toBe(2);
+  });
+
+  it("scores players over several games, and hands its champion to another copy of the workflow", async () => {
+    const { rt } = await runtimeFor("snake");
+    const settings = { population: 6, rate: 0.2, strength: 0.5, elites: 2, games: 2 };
+    for (let i = 0; i < 5; i += 1) await rt.evolve(settings, false);
+    const { rt: workflow } = await runtimeFor("snake");
+    expect(workflow.setWeights(rt.weights())).toBe(1);
+    expect(await workflow.play(9)).toEqual(await rt.play(9));
+  });
+
   it("plays from pixels only, through a screen encoder that never learns", async () => {
     const { rt, report } = await runtimeFor("pixels");
     expect(report.nodes.enc.learns).toBe("none");

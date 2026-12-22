@@ -44,7 +44,7 @@ export const TEMPLATES: WorkflowTemplate[] = [
         { id: "text", type: "text", props: {}, x: 24, y: 40 },
         { id: "tok", type: "tokenizer", props: { method: "char", context: 32 }, x: 24, y: 170 },
         { id: "emb", type: "embedding", props: { size: 48 }, x: 262, y: 40 },
-        { id: "tf", type: "transformer", props: { blocks: 2, heads: "4" }, x: 262, y: 190 },
+        { id: "tf", type: "transformer", props: { blocks: 2, heads: "4" }, x: 262, y: 270 },
         { id: "goal", type: "next-token", props: {}, x: 500, y: 110 },
       ],
       wires: [
@@ -94,7 +94,7 @@ export const TEMPLATES: WorkflowTemplate[] = [
         { id: "enc", type: "screen-encoder", props: { block: 2 }, x: 262, y: 20 },
         { id: "net", type: "network", props: { layers: "16" }, x: 500, y: 20 },
         { id: "keys", type: "keys", props: {}, x: 738, y: 40 },
-        { id: "ref", type: "referee", props: {}, x: 262, y: 200 },
+        { id: "ref", type: "referee", props: {}, x: 262, y: 260 },
       ],
       wires: [
         wire("w1", "screen", "screen", "enc", "screen"),

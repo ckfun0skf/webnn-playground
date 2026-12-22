@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Blocks, GripVertical, LayoutTemplate, Pause, Play, Plus, TrendingDown, X } from "lucide-react";
+import { Blocks, GripVertical, Dna, LayoutTemplate, Play, Plus, X } from "lucide-react";
 import { useCompact } from "../../ui/responsive";
-import { formatNumber } from "../../ui/controls";
 import { BUILTINS } from "../../workflow/builtins";
 import { CATEGORIES, type Category } from "../../workflow/sdk";
 import { Canvas, CATEGORY_COLORS, type CanvasHandle } from "./Canvas";
@@ -22,7 +21,7 @@ import "./lab.css";
 
 let started = false;
 
-type Sheet = "add" | "train" | "start" | null;
+type Sheet = "add" | "train" | "run" | "start" | null;
 
 /** A component being dragged out of the list. */
 interface Dragging {
@@ -45,6 +44,7 @@ export default function Lab() {
     }
     return () => {
       useLab.getState().pause();
+      useLab.getState().stopRun();
       useLab.getState().stopSharing();
     };
   }, []);
@@ -81,12 +81,9 @@ export default function Lab() {
     return (
       <div className={`wf-phone ${dragging ? "dragging" : ""}`}>
         <div className="wf-phone-bar">
-          <Toolbar />
+          <Toolbar open={open} toggle={toggle} />
           <button className={`icon-btn ${open === "start" ? "active" : ""}`} aria-label="Start from a template" title="Start from a template" onClick={() => toggle("start")}>
             <LayoutTemplate size={17} />
-          </button>
-          <button className={`icon-btn ${open === "train" ? "active" : ""}`} aria-label="Training" title="Training" onClick={() => toggle("train")}>
-            <TrendingDown size={17} />
           </button>
         </div>
         <div className="wf-phone-stage">
@@ -98,11 +95,11 @@ export default function Lab() {
             </button>
           )}
           {open && (
-            <section className={`wf-sheet ${open}`} aria-label={open === "node" ? "Component settings" : open === "add" ? "Add a component" : open === "train" ? "Training" : "Start from"}>
+            <section className={`wf-sheet ${open}`} aria-label={open === "node" ? "Component settings" : open === "add" ? "Add a component" : open === "train" ? "Train" : open === "run" ? "Run" : "Start from"}>
               <button className="icon-btn sm wf-sheet-close" aria-label="Close" onClick={close}>
                 <X size={16} />
               </button>
-              <div className="wf-sheet-body">{open === "node" ? <Inspector /> : open === "add" ? palette : open === "train" ? <RunPanel /> : <Overview />}</div>
+              <div className="wf-sheet-body">{open === "node" ? <Inspector /> : open === "add" ? palette : open === "train" || open === "run" ? <RunPanel only={open} /> : <Overview />}</div>
             </section>
           )}
         </div>
@@ -130,18 +127,21 @@ export default function Lab() {
   );
 }
 
-function Toolbar() {
-  const { report, training, method, building } = useLab();
-  const sharing = useLab((x) => x.live.sharing);
-  const s = useLab.getState();
-  const ready = !!report?.methods.includes(method) && !(method === "evolution" && report?.live && !sharing);
+/** The phone's two buttons: what trains the workflow, and what runs it. */
+function Toolbar({ open, toggle }: { open: Sheet | "node"; toggle: (id: "train" | "run") => void }) {
+  const { training, run } = useLab();
   return (
     <div className="wf-toolbar">
-      <button className={`btn ${training ? "" : "primary"}`} onClick={training ? s.pause : s.train} disabled={!ready || building}>
-        {training ? <Pause size={15} /> : <Play size={15} fill="currentColor" />}
-        {training ? "Pause" : "Train"}
+      <button className={`btn ${open === "train" ? "on" : ""}`} aria-expanded={open === "train"} onClick={() => toggle("train")}>
+        <Dna size={15} />
+        Train
+        {training && <i className="wf-busy" />}
       </button>
-      <span className="muted">{report ? `${formatNumber(report.weights)} weights` : "Building…"}</span>
+      <button className={`btn ${open === "run" ? "on" : ""}`} aria-expanded={open === "run"} onClick={() => toggle("run")}>
+        <Play size={15} />
+        Run
+        {run.on && <i className="wf-busy" />}
+      </button>
     </div>
   );
 }

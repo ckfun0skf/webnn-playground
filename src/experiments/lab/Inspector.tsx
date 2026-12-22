@@ -8,6 +8,7 @@ import { sourceOptions } from "../../workflow/sources";
 import { TEMPLATES } from "../../workflow/templates";
 import { CATEGORY_COLORS } from "./Canvas";
 import { shapeOf, useLab } from "./store";
+import { TableButton } from "./TableButton";
 import { ViewPicture } from "./ViewPicture";
 
 const CodeEditor = lazy(() => import("../../ui/CodeEditor"));
@@ -80,7 +81,7 @@ export function Inspector() {
       {s && Object.keys(s.props).length > 0 && (
         <div className="wf-props">
           {Object.entries(s.props).map(([key, def]) => (
-            <PropField key={key} def={def} value={props[key]} onChange={(v) => useLab.getState().setProp(node.id, key, v)} />
+            <PropField key={key} nodeId={node.id} name={key} def={def} value={props[key]} onChange={(v) => useLab.getState().setProp(node.id, key, v)} />
           ))}
         </div>
       )}
@@ -109,7 +110,7 @@ export function Inspector() {
   );
 }
 
-function PropField({ def, value, onChange }: { def: PropDef; value: PropValue; onChange: (v: PropValue) => void }) {
+function PropField({ nodeId, name, def, value, onChange }: { nodeId: string; name: string; def: PropDef; value: PropValue; onChange: (v: PropValue) => void }) {
   const library = useLibrary((s) => s.items);
   useEffect(() => {
     if (def.kind === "source" && !useLibrary.getState().loaded) void useLibrary.getState().refresh();
@@ -117,6 +118,7 @@ function PropField({ def, value, onChange }: { def: PropDef; value: PropValue; o
   if (def.kind === "number") return <Slider label={def.label} value={Number(value)} min={def.min} max={def.max} step={def.step} log={def.log} onChange={onChange} hint={def.hint} />;
   if (def.kind === "boolean") return <Toggle label={def.label} value={Boolean(value)} onChange={onChange} hint={def.hint} />;
   if (def.kind === "select") return <Select label={def.label} value={String(value)} options={def.options} onChange={onChange} />;
+  if (def.kind === "source" && def.source === "table") return <TableButton nodeId={nodeId} prop={name} value={String(value)} label={def.label} />;
   if (def.kind === "source") return <Select label={def.label} value={String(value)} options={sourceOptions(def.source, library)} onChange={onChange} />;
   if (def.kind === "color")
     return (

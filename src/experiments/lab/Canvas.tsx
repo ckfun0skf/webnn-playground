@@ -63,7 +63,7 @@ interface Pending {
 }
 
 export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
-  const { flow, shapes, report, selected, select, moveNode, connect, disconnect, views } = useLab();
+  const { flow, shapes, report, selected, select, moveNode, connect, disconnect, views, training, replay } = useLab();
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setViewState] = useState<View>({ x: 0, y: 0, k: 1 });
   const viewRef = useRef(view);
@@ -103,22 +103,17 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
     const x0 = Math.min(...nodes.map((n) => n.x)) - 30;
     const y0 = Math.min(...nodes.map((n) => n.y)) - 30;
     const x1 = Math.max(...nodes.map((n) => n.x + NODE_W)) + 30;
-    const y1 = Math.max(...nodes.map((n) => n.y + 170)) + 30;
+    // Cards grow once their pictures arrive, so leave room for one.
+    const tall = (id: string) => Math.max(230, el.querySelector<HTMLElement>(`[data-node="${id}"]`)?.offsetHeight ?? 0);
+    const y1 = Math.max(...nodes.map((n) => n.y + tall(n.id))) + 30;
     const k = clampK(Math.max(floor, Math.min(1, el.clientWidth / (x1 - x0), el.clientHeight / (y1 - y0))));
     setView({ k, x: (el.clientWidth - (x1 - x0) * k) / 2 - x0 * k, y: Math.max(0, (el.clientHeight - (y1 - y0) * k) / 2) - y0 * k });
   }, [setView]);
 
-  // Fit when the canvas opens and whenever a different workflow is loaded.
-  const shown = flow.nodes.map((n) => n.id).join();
-  const lastShown = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const prev = lastShown.current;
-    lastShown.current = shown;
-    const before = new Set(prev?.split(",") ?? []);
-    // Adding or removing one component isn't a new workflow; nothing in common is.
-    // Opening on a phone, stay readable: half size at least, the rest a pinch or a drag away.
-    if (prev === null || !flow.nodes.some((n) => before.has(n.id))) fit(0.5);
-  }, [shown, fit, flow.nodes]);
+  // Fit when the canvas opens and whenever a different workflow is loaded. On a phone, stay
+  // readable: half size at least, the rest a pinch or a drag away.
+  const opened = useLab((x) => x.opened);
+  useLayoutEffect(() => fit(0.5), [opened, fit]);
 
   const toPlane = (clientX: number, clientY: number) => {
     const r = scroller.current!.getBoundingClientRect();
@@ -423,6 +418,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
           return (
             <div
               key={node.id}
+              data-node={node.id}
               className={`wf-node ${selected === node.id ? "selected" : ""} ${r?.error ? "broken" : ""}`}
               style={{ left: node.x, top: node.y, width: NODE_W, "--cat": color } as React.CSSProperties}
             >
@@ -484,7 +480,9 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
               )}
               {(() => {
                 const v = views[node.id];
-                const first = v && "views" in v ? v.views[0] : undefined;
+                let first = v && "views" in v ? v.views[0] : undefined;
+                // While it trains, the world's card plays the best player's game through.
+                if (training && replay && first?.kind === "game") first = { ...first, frame: replay.frame };
                 return first && !r?.error ? (
                   <div className="wf-node-view" onPointerDown={() => select(node.id)}>
                     <ViewPicture view={first} size="card" />
@@ -521,6 +519,7 @@ export const Canvas = forwardRef<CanvasHandle>(function Canvas(_props, ref) {
           <Maximize size={13} />
         </button>
       </div>
+      {training && <div className="wf-badge">In training</div>}
       {notice && <div className="wf-notice">{notice}</div>}
       {pending && <div className="wf-notice soft">Now tap an input that lights up.</div>}
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { setupCanvas, useSize } from "../../ui/canvas";
+import "./EnvironmentView.css";
 
 type Label = string | { label: string; value?: string | number };
 
